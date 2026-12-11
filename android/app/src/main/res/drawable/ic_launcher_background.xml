@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Alabaster Base (#F7F6F2) -->
+    <path
+        android:fillColor="#F7F6F2"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Subtle Warm Splash Glow Matching In-App Splash Screen -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item android:color="#22E85D35" android:offset="0.0" />
+                <item android:color="#0F1B4332" android:offset="0.52" />
+                <item android:color="#00F7F6F2" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

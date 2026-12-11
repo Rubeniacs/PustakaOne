@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PustakaOne</string>
+    <string name="title_activity_main">PustakaOne</string>
+    <string name="package_name">id.pustakaone.app</string>
+    <string name="custom_url_scheme">pustakaone</string>
+
+    <!-- Firebase Fallback Resources for Local Sandbox Development without google-services.json -->
+    <string name="google_app_id" translatable="false">1:1234567890:android:pustakaone</string>
+    <string name="gcm_defaultSenderId" translatable="false">1234567890</string>
+    <string name="google_api_key" translatable="false">AIzaSyMockApiKeyForDevelopmentOnly</string>
+    <string name="default_web_client_id" translatable="false">1234567890-mockwebclientid.apps.googleusercontent.com</string>
+</resources>
