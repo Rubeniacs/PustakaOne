@@ -1,8 +1,10 @@
 # PustakaOne
 
-**Komunitas Pinjam-Meminjam Buku Fisik Skala Kampus (Gratis Rp 0) Berbasis Deposit Escrow QRIS, Verifikasi Lokasi Temu, dan Deteksi Objek Kamera.**
+**🇮🇩 Bahasa Indonesia** | 🇬🇧 [English](README.en.md)
 
-PustakaOne dirancang untuk menghidupkan kembali sirkulasi buku cetak di lingkungan kampus (seperti Universitas Sriwijaya — Kampus Indralaya & Bukit Besar). Mahasiswa dapat meminjam buku fisik secara **gratis (Rp 0 biaya sewa)** sementara pemilik buku (*Pustakawan*) terlindungi penuh oleh jaminan **deposit escrow QRIS** yang kembali 100% saat buku pulang tepat waktu dalam kondisi utuh.
+**Aplikasi Komunitas Pinjam-Meminjam Buku Fisik untuk Mempermudah Mahasiswa Universitas Sriwijaya Membagikan Literasi Mereka (Gratis Rp 0) — Berbasis Deposit Escrow QRIS, Verifikasi Lokasi Temu, dan Deteksi Objek Kamera.**
+
+PustakaOne dibuat khusus untuk mempermudah mahasiswa **Universitas Sriwijaya (Unsri)** — baik di **Kampus Indralaya** maupun **Kampus Bukit Besar** — dalam membagikan buku fisik dan budaya literasi mereka kepada sesama mahasiswa. Peminjaman buku sepenuhnya **gratis (Rp 0 biaya sewa)**, sementara pemilik buku (*Pustakawan*) terlindungi penuh oleh jaminan **deposit escrow QRIS** yang kembali 100% saat buku pulang tepat waktu dalam kondisi utuh.
 
 Dibangun menggunakan **React + TypeScript + Tailwind CSS + Capacitor 7** sehingga satu basis kode berjalan mulus sebagai **Aplikasi Android Native (`.apk` / `.aab`)** maupun **Web**.
 
