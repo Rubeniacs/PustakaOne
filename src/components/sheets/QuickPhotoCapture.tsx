@@ -1,8 +1,9 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Camera, Check, Loader2, Upload } from 'lucide-react';
+import { AlertCircle, Camera, Check, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import type { HandoverPhotoItem, HandoverPhotoProof } from '../../types/pustaka';
 import { countUploadedHandoverPhotos } from '../../utils/communityRules';
 import { captureNativePhoto } from '../../services/native/cameraService';
+import { verifyPhotoObject } from '../../services/native/objectDetectionService';
 import { isNativePlatform } from '../../services/native/platform';
 
 interface QuickPhotoCaptureProps {
@@ -33,51 +34,85 @@ export function QuickPhotoCapture({
 }: QuickPhotoCaptureProps) {
   const frontInputRef = useRef<HTMLInputElement>(null);
   const edgesInputRef = useRef<HTMLInputElement>(null);
-  const [capturingSlot, setCapturingSlot] = useState<'frontCover' | 'pageEdges' | null>(null);
+  const [analyzingSlot, setAnalyzingSlot] = useState<'frontCover' | 'pageEdges' | null>(
+    null
+  );
+  const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
   const uploadedCount = countUploadedHandoverPhotos(value);
   const isComplete = uploadedCount === 2;
 
+  const verifyAndAcceptPhoto = async (
+    slot: 'frontCover' | 'pageEdges',
+    dataUrl: string,
+    source: 'camera' | 'upload'
+  ) => {
+    setAnalyzingSlot(slot);
+    setRejectionNotice(null);
+    try {
+      const verdict = await verifyPhotoObject(dataUrl, slot, { bookTitle });
+      if (!verdict.valid) {
+        setRejectionNotice(verdict.reason);
+        return;
+      }
+
+      const item: HandoverPhotoItem = {
+        previewUrl: dataUrl,
+        capturedAt: getCurrentWibLabel(),
+        source,
+        detectedLabel: verdict.badgeLabel,
+        verifiedConfidence: verdict.confidence,
+      };
+      onChange({ ...value, [slot]: item });
+    } catch {
+      setRejectionNotice(
+        'Gagal mendeteksi objek pada foto. Pastikan kamera fokus ke buku fisik lalu coba lagi.'
+      );
+    } finally {
+      setAnalyzingSlot(null);
+    }
+  };
+
   const handleInstantCapture = async (slot: 'frontCover' | 'pageEdges') => {
+    const targetRef = slot === 'frontCover' ? frontInputRef : edgesInputRef;
+    setRejectionNotice(null);
+
     if (isNativePlatform()) {
-      setCapturingSlot(slot);
+      setAnalyzingSlot(slot);
       try {
         const nativeItem = await captureNativePhoto('camera');
-        if (nativeItem) {
-          onChange({ ...value, [slot]: nativeItem });
+        if (!nativeItem?.previewUrl) {
+          setAnalyzingSlot(null);
+          return;
         }
+        await verifyAndAcceptPhoto(slot, nativeItem.previewUrl, 'camera');
       } catch {
-        // Fallback to standard file picker with camera capture
-        const targetRef = slot === 'frontCover' ? frontInputRef : edgesInputRef;
+        setAnalyzingSlot(null);
         targetRef.current?.click();
-      } finally {
-        setCapturingSlot(null);
       }
       return;
     }
 
-    const item: HandoverPhotoItem = {
-      previewUrl: null,
-      capturedAt: getCurrentWibLabel(),
-      source: 'camera',
-    };
-    onChange({ ...value, [slot]: item });
+    // Web browser: always trigger real camera/file input (never accept fake blank photo)
+    targetRef.current?.click();
   };
 
   const handleGalleryPick = async (
     slot: 'frontCover' | 'pageEdges',
     inputRef: typeof frontInputRef
   ) => {
+    setRejectionNotice(null);
     if (isNativePlatform()) {
-      setCapturingSlot(slot);
+      setAnalyzingSlot(slot);
       try {
         const nativeItem = await captureNativePhoto('gallery');
-        if (nativeItem) {
-          onChange({ ...value, [slot]: nativeItem });
+        if (!nativeItem?.previewUrl) {
+          setAnalyzingSlot(null);
+          return;
         }
+        await verifyAndAcceptPhoto(slot, nativeItem.previewUrl, 'upload');
       } catch {
+        setAnalyzingSlot(null);
         inputRef.current?.click();
-      } finally {
-        setCapturingSlot(null);
       }
       return;
     }
@@ -93,14 +128,8 @@ export function QuickPhotoCapture({
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : null;
-      onChange({
-        ...value,
-        [slot]: {
-          previewUrl: result,
-          capturedAt: getCurrentWibLabel(),
-          source: 'upload',
-        },
-      });
+      if (!result) return;
+      void verifyAndAcceptPhoto(slot, result, 'upload');
     };
     reader.readAsDataURL(file);
     event.target.value = '';
@@ -112,19 +141,19 @@ export function QuickPhotoCapture({
     hint: string;
     ref: typeof frontInputRef;
   }> = [
-      {
-        key: 'frontCover',
-        label: '1. Sampul Depan',
-        hint: 'Pastikan jilid utuh',
-        ref: frontInputRef,
-      },
-      {
-        key: 'pageEdges',
-        label: '2. Sisi Halaman',
-        hint: 'Cek lipatan & noda',
-        ref: edgesInputRef,
-      },
-    ];
+    {
+      key: 'frontCover',
+      label: '1. Sampul Depan',
+      hint: 'Arahkan ke sampul buku',
+      ref: frontInputRef,
+    },
+    {
+      key: 'pageEdges',
+      label: '2. Sisi Halaman',
+      hint: 'Foto tepi kertas buku',
+      ref: edgesInputRef,
+    },
+  ];
 
   return (
     <div
@@ -138,29 +167,43 @@ export function QuickPhotoCapture({
             <span className="truncate">{title}</span>
           </div>
           <p className="text-[10px] text-slate-muted mt-0.5">
-            Wajib 2 foto cepat (±5 dtk) untuk cegah sengketa kondisi buku.
+            Kamera otomatis mendeteksi objek buku fisik &amp; menolak foto buram/bukan buku.
           </p>
         </div>
         <span
-          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums shrink-0 whitespace-nowrap ${isComplete
+          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums shrink-0 whitespace-nowrap ${
+            isComplete
               ? 'bg-mint text-forest'
               : 'bg-terracotta-soft text-terracotta'
-            }`}
+          }`}
         >
           {uploadedCount}/2 Foto
         </span>
       </div>
 
+      {rejectionNotice && (
+        <div
+          role="alert"
+          data-testid={`${testIdPrefix}-rejection`}
+          className="rounded-xl bg-crimson-soft border border-crimson/25 px-3 py-2 flex items-start gap-2 text-[10.5px] font-semibold text-crimson leading-snug"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>{rejectionNotice}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-2">
         {slots.map((slot) => {
           const item = value[slot.key];
+          const isChecking = analyzingSlot === slot.key;
           return (
             <div
               key={slot.key}
-              className={`rounded-xl border p-2 transition-colors ${item
+              className={`rounded-xl border p-2 transition-colors ${
+                item
                   ? 'bg-surface border-forest/35'
                   : 'bg-surface/80 border-dashed border-obsidian/20'
-                }`}
+              }`}
             >
               <input
                 ref={slot.ref}
@@ -173,8 +216,15 @@ export function QuickPhotoCapture({
               />
 
               {/* Preview Box */}
-              <div className="relative h-[74px] w-full rounded-lg overflow-hidden bg-alabaster border border-hairline flex items-center justify-center">
-                {item ? (
+              <div className="relative h-[78px] w-full rounded-lg overflow-hidden bg-alabaster border border-hairline flex items-center justify-center">
+                {isChecking ? (
+                  <div className="text-center px-1.5">
+                    <Loader2 className="w-4 h-4 text-forest animate-spin mx-auto" />
+                    <div className="text-[9px] font-bold text-forest mt-1 leading-tight">
+                      Mendeteksi objek...
+                    </div>
+                  </div>
+                ) : item ? (
                   item.previewUrl ? (
                     <img
                       src={item.previewUrl}
@@ -182,7 +232,6 @@ export function QuickPhotoCapture({
                       className="w-full h-full object-cover"
                     />
                   ) : slot.key === 'frontCover' ? (
-                    /* Tactile Captured Front Cover Proof Preview */
                     <div
                       className="w-full h-full p-2 flex flex-col justify-between text-left relative"
                       style={{ backgroundColor: coverBg }}
@@ -199,7 +248,6 @@ export function QuickPhotoCapture({
                       </span>
                     </div>
                   ) : (
-                    /* Tactile Captured Page Edges Proof Preview */
                     <div className="w-full h-full bg-[#EFECE4] p-2 flex flex-col justify-between relative">
                       <div className="flex-1 flex flex-col justify-center gap-[2.5px] px-1">
                         {[0, 1, 2, 3, 4, 5].map((line) => (
@@ -223,13 +271,21 @@ export function QuickPhotoCapture({
                   </div>
                 )}
 
-                {item && (
-                  <span
-                    className="absolute top-1 right-1 w-4 h-4 rounded-full bg-forest text-white flex items-center justify-center shadow-xs"
-                    aria-hidden="true"
-                  >
-                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                  </span>
+                {item && !isChecking && (
+                  <>
+                    <span
+                      className="absolute top-1 right-1 w-4 h-4 rounded-full bg-forest text-white flex items-center justify-center shadow-xs"
+                      aria-hidden="true"
+                    >
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                    {item.detectedLabel && (
+                      <span className="absolute bottom-1 left-1 right-1 px-1.5 py-0.5 rounded bg-forest/90 text-white text-[8px] font-bold truncate flex items-center gap-0.5">
+                        <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                        <span className="truncate">{item.detectedLabel}</span>
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -241,24 +297,25 @@ export function QuickPhotoCapture({
                   <button
                     type="button"
                     data-testid={`${testIdPrefix}-snap-${slot.key}`}
-                    disabled={capturingSlot === slot.key}
+                    disabled={analyzingSlot !== null}
                     onClick={() => void handleInstantCapture(slot.key)}
-                    className={`tactile flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1 ${item
+                    className={`tactile flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1 ${
+                      item
                         ? 'bg-mint text-forest'
                         : 'bg-forest text-white hover:bg-forest-hover'
-                      }`}
+                    }`}
                   >
-                    {capturingSlot === slot.key ? (
+                    {isChecking ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : item ? (
                       'Foto Ulang'
                     ) : (
-                      'Jepret Cepat'
+                      'Ambil Foto'
                     )}
                   </button>
                   <button
                     type="button"
-                    disabled={capturingSlot === slot.key}
+                    disabled={analyzingSlot !== null}
                     onClick={() => void handleGalleryPick(slot.key, slot.ref)}
                     aria-label={`Pilih file ${slot.label}`}
                     title="Unggah dari galeri"

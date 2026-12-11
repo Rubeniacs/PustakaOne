@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CreditCard,
+  Loader2,
   MapPin,
   ShieldCheck,
   Sparkles,
@@ -29,6 +30,7 @@ import {
 } from '../../utils/hostUpgrade';
 import { QuickPhotoCapture } from '../sheets/QuickPhotoCapture';
 import { captureNativePhoto } from '../../services/native/cameraService';
+import { verifyPhotoObject } from '../../services/native/objectDetectionService';
 import { isNativePlatform } from '../../services/native/platform';
 
 interface PustakawanUpgradeGateProps {
@@ -61,6 +63,7 @@ export function PustakawanUpgradeGate({
 }: PustakawanUpgradeGateProps) {
   const [view, setView] = useState<GateView>('overview');
   const [stepError, setStepError] = useState<string | null>(null);
+  const [verifyingKtm, setVerifyingKtm] = useState(false);
   const ktmFileInputRef = useRef<HTMLInputElement>(null);
 
   const progress = evaluateHostUpgradeProgress(draft);
@@ -79,43 +82,76 @@ export function PustakawanUpgradeGate({
     setView('overview');
   };
 
+  const verifyAndAcceptKtm = async (
+    dataUrl: string,
+    source: 'camera' | 'upload'
+  ) => {
+    setVerifyingKtm(true);
+    setStepError(null);
+    try {
+      const verdict = await verifyPhotoObject(dataUrl, 'ktm', {
+        expectedUserName: profile.fullName,
+      });
+      if (!verdict.valid) {
+        setStepError(verdict.reason);
+        return;
+      }
+      onChangeDraft({
+        ...draft,
+        ktmPhoto: {
+          previewUrl: dataUrl,
+          capturedAt: getCurrentWibLabel(),
+          source,
+          detectedLabel: verdict.badgeLabel,
+          verifiedConfidence: verdict.confidence,
+        },
+      });
+    } catch {
+      setStepError(
+        'Gagal memverifikasi objek KTM. Pastikan seluruh kartu KTM terlihat jelas lalu foto ulang.'
+      );
+    } finally {
+      setVerifyingKtm(false);
+    }
+  };
+
   const handleInstantKtmCapture = async () => {
     setStepError(null);
     if (isNativePlatform()) {
+      setVerifyingKtm(true);
       try {
         const nativePhoto = await captureNativePhoto('camera');
-        if (nativePhoto) {
-          onChangeDraft({ ...draft, ktmPhoto: nativePhoto });
+        if (!nativePhoto?.previewUrl) {
+          setVerifyingKtm(false);
+          return;
         }
-        return;
+        await verifyAndAcceptKtm(nativePhoto.previewUrl, 'camera');
       } catch {
+        setVerifyingKtm(false);
         ktmFileInputRef.current?.click();
-        return;
       }
+      return;
     }
-    onChangeDraft({
-      ...draft,
-      ktmPhoto: {
-        previewUrl: null,
-        capturedAt: getCurrentWibLabel(),
-        source: 'camera',
-      },
-    });
+    // Web browser: trigger real file/camera input instead of dummy blank KTM
+    ktmFileInputRef.current?.click();
   };
 
   const handleKtmGalleryPick = async () => {
     setStepError(null);
     if (isNativePlatform()) {
+      setVerifyingKtm(true);
       try {
         const nativePhoto = await captureNativePhoto('gallery');
-        if (nativePhoto) {
-          onChangeDraft({ ...draft, ktmPhoto: nativePhoto });
+        if (!nativePhoto?.previewUrl) {
+          setVerifyingKtm(false);
+          return;
         }
-        return;
+        await verifyAndAcceptKtm(nativePhoto.previewUrl, 'upload');
       } catch {
+        setVerifyingKtm(false);
         ktmFileInputRef.current?.click();
-        return;
       }
+      return;
     }
     ktmFileInputRef.current?.click();
   };
@@ -126,15 +162,8 @@ export function PustakawanUpgradeGate({
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : null;
-      setStepError(null);
-      onChangeDraft({
-        ...draft,
-        ktmPhoto: {
-          previewUrl: result,
-          capturedAt: getCurrentWibLabel(),
-          source: 'upload',
-        },
-      });
+      if (!result) return;
+      void verifyAndAcceptKtm(result, 'upload');
     };
     reader.readAsDataURL(file);
     event.target.value = '';
@@ -228,13 +257,31 @@ export function PustakawanUpgradeGate({
                 : 'border-dashed border-obsidian/25 bg-alabaster flex items-center justify-center'
               }`}
           >
-            {ktm ? (
+            {verifyingKtm ? (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-alabaster text-center px-5 space-y-2">
+                <Loader2 className="w-7 h-7 text-forest animate-spin" />
+                <div className="text-[12px] font-bold text-forest">
+                  Mendeteksi KTM &amp; Teks Identitas...
+                </div>
+                <p className="text-[10.5px] text-slate-muted">
+                  Memastikan foto menampilkan kartu KTM asli yang jelas.
+                </p>
+              </div>
+            ) : ktm ? (
               ktm.previewUrl ? (
-                <img
-                  src={ktm.previewUrl}
-                  alt="Foto KTM Mahasiswa Unsri"
-                  className="w-full h-full object-cover"
-                />
+                <div className="relative w-full h-full">
+                  <img
+                    src={ktm.previewUrl}
+                    alt="Foto KTM Mahasiswa Unsri"
+                    className="w-full h-full object-cover"
+                  />
+                  {ktm.detectedLabel && (
+                    <span className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-forest/90 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-xs">
+                      <ShieldCheck className="w-3 h-3 shrink-0" />
+                      <span>{ktm.detectedLabel}</span>
+                    </span>
+                  )}
+                </div>
               ) : (
                 /* Stylized Captured KTM Card Proof */
                 <div className="w-full h-full p-4 bg-gradient-to-br from-[#143D2F] via-[#1C4D3B] to-[#0E2B21] text-white flex flex-col justify-between relative">
@@ -295,20 +342,26 @@ export function PustakawanUpgradeGate({
             <button
               type="button"
               data-testid="ktm-snap-btn"
+              disabled={verifyingKtm}
               onClick={() => void handleInstantKtmCapture()}
-              className={`tactile py-2.5 px-3 rounded-xl text-[12px] font-bold inline-flex items-center justify-center gap-1.5 ${ktm
+              className={`tactile py-2.5 px-3 rounded-xl text-[12px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${ktm
                   ? 'bg-mint text-forest'
                   : 'bg-forest hover:bg-forest-hover text-white'
                 }`}
             >
-              <Camera className="w-3.5 h-3.5 shrink-0" />
-              <span>{ktm ? 'Foto Ulang' : 'Jepret Cepat KTM'}</span>
+              {verifyingKtm ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{ktm ? 'Foto Ulang' : 'Ambil Foto KTM'}</span>
             </button>
 
             <button
               type="button"
+              disabled={verifyingKtm}
               onClick={() => void handleKtmGalleryPick()}
-              className="tactile py-2.5 px-3 rounded-xl border border-hairline bg-alabaster hover:border-forest text-[12px] font-bold text-obsidian inline-flex items-center justify-center gap-1.5"
+              className="tactile py-2.5 px-3 rounded-xl border border-hairline bg-alabaster hover:border-forest text-[12px] font-bold text-obsidian inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
               <span>Unggah Galeri</span>

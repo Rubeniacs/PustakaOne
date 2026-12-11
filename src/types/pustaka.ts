@@ -53,6 +53,8 @@ export interface HandoverPhotoItem {
   previewUrl: string | null;
   capturedAt: string;
   source: 'camera' | 'upload';
+  detectedLabel?: string;
+  verifiedConfidence?: number;
 }
 
 export interface HandoverPhotoProof {
