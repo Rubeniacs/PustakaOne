@@ -10,6 +10,22 @@ Built with **React + TypeScript + Tailwind CSS + Capacitor 7**, a single codebas
 
 ---
 
+## Download Android App (APK)
+
+[![Download Android APK](https://img.shields.io/badge/Download-PustakaOne_Android_APK-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
+[![GitHub Release](https://img.shields.io/github/v/release/Rubeniacs/PustakaOne?style=for-the-badge&label=Latest%20Release)](https://github.com/Rubeniacs/PustakaOne/releases/latest)
+
+- **Direct Latest APK Download:** [`PustakaOne-android.apk`](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
+- **All Versions & Release Notes:** [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases)
+
+**How to Install on Android:**
+1. Tap the **Download PustakaOne Android APK** button above.
+2. Open the downloaded `PustakaOne-android.apk` file on your phone.
+3. If prompted by Android, enable **Allow from this source** (*Install unknown apps*).
+4. Tap **Install** and launch **PustakaOne**.
+
+---
+
 ## Why PustakaOne?
 
 Across campus, thousands of valuable textbooks, technology references, philosophy volumes, economics books, and novels sit idle on dorm shelves after being read, while fellow students struggle with high book prices.

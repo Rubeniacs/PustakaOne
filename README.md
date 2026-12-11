@@ -10,6 +10,22 @@ Dibangun menggunakan **React + TypeScript + Tailwind CSS + Capacitor 7** sehingg
 
 ---
 
+## Unduh Aplikasi Android (APK)
+
+[![Download Android APK](https://img.shields.io/badge/Download-PustakaOne_Android_APK-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
+[![GitHub Release](https://img.shields.io/github/v/release/Rubeniacs/PustakaOne?style=for-the-badge&label=Rilis%20Terbaru)](https://github.com/Rubeniacs/PustakaOne/releases/latest)
+
+- **Download Langsung APK Terbaru:** [`PustakaOne-android.apk`](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
+- **Semua Versi & Catatan Rilis:** [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases)
+
+**Cara Pasang di HP Android:**
+1. Klik tombol **Download PustakaOne Android APK** di atas.
+2. Buka file `PustakaOne-android.apk` setelah selesai diunduh.
+3. Jika Android meminta izin, aktifkan **Izinkan instalasi dari sumber ini** (*Install unknown apps*).
+4. Ketuk **Pasang (Install)** lalu buka aplikasi **PustakaOne**.
+
+---
+
 ## Mengapa PustakaOne Dibuat?
 
 Di lingkungan kampus, banyak mahasiswa memiliki buku referensi kuliah, teknologi, ekonomi, filsafat, hingga fiksi yang sudah selesai dibaca dan hanya tersimpan di rak kos. Di sisi lain, banyak mahasiswa lain membutuhkan buku fisik tersebut tetapi terkendala harga beli.

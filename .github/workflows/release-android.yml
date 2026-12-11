@@ -1,0 +1,97 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npx tsx --test src/utils/*.test.ts src/data/*.test.ts
+
+      - name: Build web bundle & sync Capacitor Android
+        run: npm run cap:sync
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/PustakaOne-android.apk
+          (cd release-assets && sha256sum PustakaOne-android.apk > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: PustakaOne Android ${{ steps.meta.outputs.tag }}
+          make_latest: true
+          files: |
+            release-assets/PustakaOne-android.apk
+            release-assets/SHA256SUMS.txt
+          body: |
+            ## PustakaOne Android (${{ steps.meta.outputs.tag }})
+
+            Aplikasi komunitas pinjam-meminjam buku fisik gratis (Rp 0) untuk mempermudah mahasiswa **Universitas Sriwijaya (Indralaya & Bukit Besar)** membagikan buku dan literasi mereka.
+
+            ---
+
+            ### Unduh & Pasang di Android / Download & Install on Android
+            1. Unduh file **`PustakaOne-android.apk`** di bagian **Assets** di bawah ini (atau klik [Download Langsung APK](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)).
+            2. Buka file `.apk` di HP Android kamu.
+            3. Jika muncul peringatan keamanan, pilih **Izinkan instalasi dari sumber ini / Allow from this source**.
+            4. Ketuk **Pasang / Install** lalu buka aplikasi **PustakaOne**.
+
+            ### Highlight Fitur / Key Features
+            - **Pinjam Gratis Rp 0 dengan Escrow QRIS** — deposit kembali 100% saat buku dikembalikan tepat waktu dan utuh.
+            - **Persetujuan Dua Arah & Anti Pinjam Buku Sendiri** — Pustakawan menyetujui permintaan pinjam dan memeriksa fisik buku sebelum escrow dicairkan.
+            - **Verifikasi Lokasi Temu GPS** — memastikan Peminjam & Pustakawan berada di titik serah terima kampus (Indralaya / Bukit Besar).
+            - **Deteksi Objek Kamera On-Device (ML Kit)** — memverifikasi foto buku fisik & KTM Unsri langsung di perangkat tanpa internet.
+            - **Ikon & Splash Screen Native PustakaOne** — tampilan layar penuh asli Android.
