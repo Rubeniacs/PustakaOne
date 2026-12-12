@@ -147,3 +147,23 @@ test('checkBookBorrowEligibility blocks Pustakawan from borrowing their own book
   assert.equal(otherBook.allowed, true);
   assert.equal(otherBook.blockReason, null);
 });
+
+test('kontributor tier enforces max 2 active loans and splits 5-day late penalty accurately', () => {
+  const fullQuotaContributor = evaluateReputationProfile({
+    onTimeReturns: 2,
+    contributedBooks: 2,
+    activeLoansCount: 2,
+  });
+
+  const blocked = checkBookBorrowEligibility(
+    { title: 'Clean Code', deposit: 75000, owner: 'Raka Pratama' },
+    fullQuotaContributor,
+    'Ruben'
+  );
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.blockReason, 'quota_reached');
+
+  const fiveDays = calculatePenaltyDistribution(75000);
+  assert.equal(fiveDays.hostShare, 60000);
+  assert.equal(fiveDays.opsShare, 15000);
+});
