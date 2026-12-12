@@ -286,7 +286,9 @@ export function BerandaTab({
         </label>
         <input
           id="catalog-search"
-          type="text"
+          type="search"
+          autoComplete="off"
+          aria-label="Cari judul buku, penulis, atau jurusan"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Cari judul buku, penulis, atau jurusan..."
