@@ -165,36 +165,74 @@ Setiap mahasiswa yang terverifikasi menggunakan email kampus (`@student.unsri.ac
 
 ---
 
-## Menjalankan & Membangun Proyek
+## Menjalankan & Membangun Proyek (Setelah Download ZIP / Clone)
+
+> **Mengapa ukuran repository / file ZIP di GitHub hanya ~4 MB?**
+> GitHub hanya menyimpan *source code* asli aplikasi (`src/`, `server/`, `supabase/`, dan konfigurasi native `android/`). Folder besar hasil instalasi & kompilasi seperti `node_modules/` (~200 MB), `dist/`, dan `android/app/build/` (~390 MB) sengaja dikecualikan di `.gitignore` dan akan terbentuk kembali secara otomatis lewat langkah di bawah ini.
+>
+> - **Hanya ingin pasang di HP Android?** Tidak perlu mengunduh ZIP atau build manual — langsung unduh file jadi **`PustakaOne-android.apk` (~116 MB)** di [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases/latest).
+> - **Ingin ikut berkontribusi / Pull Request?** Gunakan `git clone https://github.com/Rubeniacs/PustakaOne.git` (karena hasil *Download ZIP* tidak memiliki folder `.git` untuk `git push`).
 
 ### Prasyarat
-- **Node.js 20+**
-- **Android Studio & Android SDK** (untuk build `.apk` / `.aab`)
+- **Node.js 20+** (wajib untuk web & Capacitor)
+- **Android Studio & Android SDK** (sudah termasuk JDK — diperlukan jika ingin build `.apk` / `.aab`)
 
-### 1. Instalasi & Preview Web
+### 1. Ekstrak ZIP / Clone & Install Library (`node_modules/`)
+Buka folder hasil ekstrak ZIP (atau hasil `git clone`) di **PowerShell / Terminal**, lalu jalankan:
 ```bash
 npm install
+```
+
+### 2. Siapkan Variabel Lingkungan (Opsional)
+Salin `.env.example` menjadi `.env.local` jika ingin menghubungkan backend produksi (**Supabase PostgreSQL + QRIS Midtrans/Xendit + Firebase FCM**):
+```powershell
+# Windows (PowerShell)
+Copy-Item .env.example .env.local
+```
+```bash
+# macOS / Linux
+cp .env.example .env.local
+```
+*(Tanpa mengisi API key pun aplikasi tetap langsung berjalan penuh dalam mode simulasi lokal. Lihat panduan konfigurasi lengkap di [ANDROID_SETUP.md](ANDROID_SETUP.md).)*
+
+### 3. Build Web (`dist/`) & Sinkronkan ke Proyek Android
+```bash
+npm run cap:sync
+```
+Perintah ini menjalankan `vite build` untuk membuat folder `dist/` sekaligus menyalin bundel web dan plugin Capacitor ke folder `android/`.
+
+### 4. Jalankan Preview Web di Browser
+```bash
 npm run dev
 ```
 Buka `http://localhost:3000` di browser.
 
-### 2. Menjalankan Pengujian
+### 5. Build & Jalankan Aplikasi Android (`.apk` / `.aab`)
+**Cara A — Lewat Android Studio (Direkomendasikan):**
+```bash
+npm run cap:open
+```
+Tunggu proses *Gradle Sync* selesai, pilih Emulator atau HP Android (USB Debugging aktif), lalu klik **Run (▶)** atau menu **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+
+**Cara B — Langsung lewat Terminal (Tanpa Buka Android Studio):**
+```powershell
+# Windows (PowerShell)
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+cd android
+.\gradlew.bat assembleDebug
+```
+```bash
+# macOS / Linux
+cd android
+./gradlew assembleDebug
+```
+Hasil APK siap pasang akan tersimpan di `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### 6. Menjalankan Pengujian (Type Check & Unit Test)
 ```bash
 npm run lint
 npx tsx --test src/utils/*.test.ts src/data/*.test.ts
 ```
-
-### 3. Sinkronisasi & Build Android (`.apk` / `.aab`)
-```bash
-# Build bundle web & sinkronkan ke proyek Android
-npm run cap:sync
-
-# Buka proyek Android di Android Studio
-npm run cap:open
-```
-Di **Android Studio**, pilih Emulator atau perangkat Android (USB Debugging aktif) lalu klik **Run (▶)**, atau pilih **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-
-Untuk mengaktifkan backend produksi (**Supabase PostgreSQL + QRIS Midtrans/Xendit + Firebase FCM**), salin `.env.example` menjadi `.env` dan ikuti panduan rinci di [ANDROID_SETUP.md](ANDROID_SETUP.md).
 
 ---
 

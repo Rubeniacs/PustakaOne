@@ -165,36 +165,74 @@ Every student verified via their Universitas Sriwijaya campus email (`@student.u
 
 ---
 
-## Running & Building Locally
+## Running & Building Locally (After Downloading ZIP / Cloning)
+
+> **Why is the GitHub repository / ZIP only ~4 MB?**
+> GitHub stores only the clean source code (`src/`, `server/`, `supabase/`, and native `android/` sources). Heavy generated folders like `node_modules/` (~200 MB), `dist/`, and `android/app/build/` (~390 MB) are intentionally excluded via `.gitignore` and are recreated automatically by the steps below.
+>
+> - **Just want to install the app on your Android phone?** Skip downloading the ZIP and grab the pre-built **`PustakaOne-android.apk` (~116 MB)** directly from [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases/latest).
+> - **Want to contribute via Pull Requests?** Use `git clone https://github.com/Rubeniacs/PustakaOne.git` instead of *Download ZIP* (the ZIP archive does not include `.git` history).
 
 ### Prerequisites
-- **Node.js 20+**
-- **Android Studio & Android SDK** (for building `.apk` / `.aab`)
+- **Node.js 20+** (required for web & Capacitor)
+- **Android Studio & Android SDK** (includes JDK — required for building `.apk` / `.aab`)
 
-### 1. Install & Run Web Preview
+### 1. Extract ZIP / Clone & Install Dependencies (`node_modules/`)
+Open the extracted folder (or cloned repo) in **PowerShell / Terminal** and run:
 ```bash
 npm install
+```
+
+### 2. Configure Environment Variables (Optional)
+Copy `.env.example` to `.env.local` if you want to connect production backends (**Supabase PostgreSQL + Midtrans/Xendit QRIS + Firebase FCM**):
+```powershell
+# Windows (PowerShell)
+Copy-Item .env.example .env.local
+```
+```bash
+# macOS / Linux
+cp .env.example .env.local
+```
+*(Without configuring keys, the app runs out of the box in full local simulation mode. See [ANDROID_SETUP.md](ANDROID_SETUP.md) for production setup.)*
+
+### 3. Build Web Bundle (`dist/`) & Sync to Android
+```bash
+npm run cap:sync
+```
+This runs `vite build` to generate `dist/` and copies the compiled web bundle and Capacitor plugins into `android/`.
+
+### 4. Run Web Preview in Browser
+```bash
 npm run dev
 ```
 Open `http://localhost:3000`.
 
-### 2. Run Type Check & Unit Tests
+### 5. Build & Run the Android App (`.apk` / `.aab`)
+**Option A — Using Android Studio (Recommended):**
+```bash
+npm run cap:open
+```
+Wait for *Gradle Sync* to complete, select an Emulator or Android device (with USB Debugging enabled), then click **Run (▶)** or **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+
+**Option B — Directly from Terminal (Without Opening Android Studio):**
+```powershell
+# Windows (PowerShell)
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+cd android
+.\gradlew.bat assembleDebug
+```
+```bash
+# macOS / Linux
+cd android
+./gradlew assembleDebug
+```
+The compiled APK will be generated at `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### 6. Run Type Check & Unit Tests
 ```bash
 npm run lint
 npx tsx --test src/utils/*.test.ts src/data/*.test.ts
 ```
-
-### 3. Sync & Build Android App (`.apk` / `.aab`)
-```bash
-# Build web bundle & sync into the Android project
-npm run cap:sync
-
-# Open the Android project in Android Studio
-npm run cap:open
-```
-In **Android Studio**, select an Emulator or Android device (with USB Debugging enabled) and click **Run (▶)**, or go to **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-
-To connect production **Supabase PostgreSQL + Midtrans/Xendit QRIS + Firebase FCM**, copy `.env.example` to `.env` and follow [ANDROID_SETUP.md](ANDROID_SETUP.md).
 
 ---
 
