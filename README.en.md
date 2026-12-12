@@ -1,190 +1,151 @@
 # PustakaOne
 
-🇮🇩 [Bahasa Indonesia](README.md) | **🇬🇧 English**
+[Bahasa Indonesia](README.md) | English
 
-**A Campus Physical Book-Sharing Community App Built to Empower Universitas Sriwijaya Students to Share Their Books and Literacy Freely (Rp 0 Rental) — Powered by QRIS Escrow Deposits, GPS Meetup Location Verification, and On-Device Camera Object Detection.**
+PustakaOne is a free (Rp 0) physical book-sharing app built to make it easier for Universitas Sriwijaya students (Indralaya and Bukit Besar campuses) to share books and reading culture with each other.
 
-PustakaOne was created specifically to make it easier for **Universitas Sriwijaya (Unsri)** students—across both the **Indralaya** and **Bukit Besar** campuses—to share physical books and grow campus literacy together. Borrowing books is **100% free (Rp 0 rental fee)**, while book owners (*Pustakawan / Hosts*) are protected by a refundable **QRIS escrow deposit** that returns in full when books come back on time and intact.
+Borrowing is free. To protect book owners (Hosts / *Pustakawan*), borrowers lock a refundable QRIS escrow deposit that is returned 100% once the book comes back on time and in good condition.
 
-Built with **React + TypeScript + Tailwind CSS + Capacitor 7**, a single codebase runs natively as an **Android App (`.apk` / `.aab`)** as well as a **Web App**.
+Built with React, TypeScript, Tailwind CSS, and Capacitor 7, the same codebase runs on the web and builds into a native Android app (`.apk` / `.aab`).
 
----
-
-## Download Android App (APK)
+## Download Android APK
 
 [![Download Android APK](https://img.shields.io/badge/Download-PustakaOne_Android_APK-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
 [![GitHub Release](https://img.shields.io/github/v/release/Rubeniacs/PustakaOne?style=for-the-badge&label=Latest%20Release)](https://github.com/Rubeniacs/PustakaOne/releases/latest)
 
-- **Direct Latest APK Download:** [`PustakaOne-android.apk`](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
-- **All Versions & Release Notes:** [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases)
+- Direct latest APK download: [PustakaOne-android.apk](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
+- All versions and release notes: [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases)
 
-**How to Install on Android:**
-1. Tap the **Download PustakaOne Android APK** button above.
-2. Open the downloaded `PustakaOne-android.apk` file on your phone.
-3. If prompted by Android, enable **Allow from this source** (*Install unknown apps*).
-4. Tap **Install** and launch **PustakaOne**.
+How to install on Android:
+1. Download `PustakaOne-android.apk` using the link above.
+2. Open the downloaded `.apk` file on your phone.
+3. If prompted, allow installation from unknown sources (*Install unknown apps*).
+4. Tap **Install** and open PustakaOne.
 
----
+## Why We Built This
 
-## Why PustakaOne?
+Many students on campus have textbooks, programming books, economics volumes, philosophy books, and novels sitting unread on their dorm shelves, while other students need those same books but do not want to buy them new.
 
-Across campus, thousands of valuable textbooks, technology references, philosophy volumes, economics books, and novels sit idle on dorm shelves after being read, while fellow students struggle with high book prices.
+PustakaOne addresses two common reasons students hesitate to lend physical books:
+1. **Worry about lost or damaged books.** Borrowers lock a QRIS deposit matching the book's deposit value, capture 2 condition photos (before and after) verified by the camera, and the owner inspects the returned book before the deposit is released.
+2. **Hassle coordinating meetups.** Handovers use predefined campus safe zones (or Drop-Points for cross-campus/conflicting schedules), quick presence status buttons (*OTW*, *Arrived*, *Drop-Point*), and GPS distance checks at the meetup point.
 
-PustakaOne removes the two biggest barriers to physical book sharing:
-1. **Fear of lost or damaged books** → solved through a **QRIS Escrow Deposit** locked automatically during the loan, mandatory **2-photo condition proof (Before & After)** verified by **on-device camera object detection**, and transparent return inspection & dispute mediation.
-2. **Awkward meetup coordination** → solved through **Zero-Chat Handover** using verified campus safe zones, **Campus Drop-Points** (for cross-campus or conflicting schedules), 1-tap presence check-ins (*OTW*, *Arrived*, *Drop-Point*), and GPS-based **Meetup Location Verification**.
+## How It Works
 
----
+### One Account, Two Roles
+Students sign up with their campus email (`@student.unsri.ac.id` or `@unsri.ac.id`). One account can switch between **Borrower** (*Peminjam*) and **Host** (*Pustakawan*) from the top bar using the same escrow wallet balance.
 
-## Real-World Campus Application & Core Mechanics
+### QRIS Escrow Deposit & Late Fee Split
+- Rental fee: Rp 0 (free).
+- Escrow deposit: temporarily locked from the borrower's balance upon request, and returned 100% once the host confirms the return in good condition.
+- Late fee: Rp 15,000/day past the due date, deducted automatically from the locked deposit:
+  - 80% (Rp 12,000/day) goes directly to the book owner as compensation.
+  - 20% (Rp 3,000/day) goes to the community operations fund (server and QRIS admin fees).
 
-### 1. Dual-Role Ecosystem (One Verified Campus Account)
-Every student verified via their Universitas Sriwijaya campus email (`@student.unsri.ac.id` / `@unsri.ac.id`) can switch seamlessly between **Borrower (*Peminjam*)** and **Host (*Pustakawan*)** from the top bar while sharing the exact same QRIS escrow wallet.
+### Give-to-Get Reputation Tiers
+- **New Student (*Mahasiswa Baru*):** up to 1 active loan, standard books only (deposit up to Rp 60,000).
+- **Contributor (*Kontributor*):** unlocked after at least 1 on-time return or listing 1 personal book. Limit increases to 2 active loans and includes rare/imported books.
+- **Active Host (*Pustakawan Aktif*):** at least 1 on-time return and 5+ listed books, up to 4 active loans.
 
-### 2. QRIS Escrow Deposit & Transparent 80/20 Late Fee Split
-- **Borrowing Fee:** **Rp 0 (Free)**.
-- **Escrow Deposit:** Temporarily locked from the borrower's active balance when requesting a book, and **refunded 100%** as soon as the host verifies the returned book is in good condition.
-- **Late Penalty (Transparent):** **Rp 15,000/day** deducted automatically from escrow if overdue, split fairly:
-  - **80% (Rp 12,000/day)** → Direct compensation to the **Host (*Pustakawan*)**.
-  - **20% (Rp 3,000/day)** → **Community Operations Fund** (server & QRIS administration).
+### On-Device Camera & Location Checks
+- **Meetup Location Check (`@capacitor/geolocation`):** calculates Haversine distance to campus safe zones or Drop-Points (65 m safe radius) before pickup or return confirmation.
+- **Offline Camera Object Detection (`ObjectDetectorPlugin` + Google ML Kit):** checks front cover photos, page-edge photos, and physical student ID cards (KTM) directly on Android using ML Kit Image Labeling and OCR. Blurry, dark, blank-wall, or unrelated photos (selfies, cups, keyboards, etc.) are rejected.
+- **ISBN Barcode Scanner:** scans ISBN-13/ISBN-10 back-cover barcodes and auto-fills book metadata via Google Books and OpenLibrary APIs.
 
-### 3. Tiered Reputation (*Give-to-Get*)
-- **New Student (*Mahasiswa Baru*):** Up to 1 active loan at a time, standard books only (deposit ≤ Rp 60,000).
-- **Trusted Reader (*Kontributor*):** Unlocked after **1 on-time return** or **listing 1 personal book** → up to 2 concurrent loans & rare/imported books unlocked.
-- **Active Host (*Pustakawan Aktif*):** At least 1 on-time return + ≥ 5 listed books → up to 4 concurrent loans.
+## User Guide
 
-### 4. On-Device Camera Object Detection & GPS Proximity Verification
-- **Meetup Location Verification (`@capacitor/geolocation`):** Calculates Haversine distance to Unsri campus meetup zones and Drop-Points (≤ 65 m safe radius) before pickup or return handover can be confirmed.
-- **Offline Camera Object Detection (Google ML Kit):** Custom native Android plugin (`ObjectDetectorPlugin`) verifies every front-cover photo, page-edges photo, and physical student ID (**KTM**) using **ML Kit Image Labeling + OCR** plus sharpness/brightness analysis—automatically rejecting blurry, dark, blank-wall, or unrelated photos (faces/selfies, cups, keyboards, etc.).
-- **ISBN Barcode Scanner (ML Kit):** Scans back-cover ISBN-13/ISBN-10 barcodes and auto-fills title, author, and category via Google Books & OpenLibrary APIs.
+### 1. Sign Up & Login
+1. Open the app and swipe through the 4 intro screens.
+2. Tap **Masuk** (Sign In) or **Daftar Akun** (Sign Up):
+   - Step 1: pick an initial role, enter your Unsri email, personal email, and password.
+   - Step 2: enter your name (matching your KTM), major, class year, and campus residence.
+   - Step 3: enter the 6-digit OTP and agree to the free-borrowing and escrow rules.
+3. Read the brief escrow overview, then enter the home screen.
 
----
+### 2. As a Borrower
+1. **Browse in `Beranda` (Home):** search by title/author or filter by category. If multiple hosts own the same title, open the book details and tap `Cek Jarak` to compare meetup distance and deposit amount.
+2. **Top up via QRIS:** if your balance is short, the app calculates the exact shortfall needed. Scan the QRIS code with any Indonesian e-wallet or m-banking app.
+3. **Request a book:** pick a **Zona Kampus** meetup spot (with a time slot) or **Titip Drop-Point**, then tap **Pinjam Gratis · Kunci Escrow**. The request goes to `Pinjaman` > `Menunggu` until the host approves it. Owners cannot borrow their own books.
+4. **Pick up the book:** once approved by the host, show ticket code `PST-XXXX`, update your arrival status (*OTW / Di Lokasi / Drop-Point*), tap `Cek Lokasi Saya`, and take 2 initial condition photos (front cover and page edges). Confirming moves the loan to `Aktif`.
+5. **Extend or return:**
+   - One free +3 day extension is available before the due date.
+   - To return, tap **Kembalikan Buku**, verify your meetup location, and upload 2 return photos.
+   - The deposit stays locked until the host inspects the book and taps **Cairkan & Terima Kembali**, refunding 100% of the deposit back to your balance.
+6. **Community & Reviews:** use `Komunitas` to share reading updates or post a *Request Buku*, and `Ulasan` to read or submit book reviews.
 
-## How to Use the App
+### 3. As a Host (*Pustakawan*)
+1. **One-time activation:** switch the top toggle to `Pustakawan` and finish 3 steps:
+   - Take a photo of your physical Unsri KTM (checked via card detection and NIM/Unsri OCR).
+   - List your first book with 2 physical photos.
+   - Add your payout account for 80% late-fee compensation, set a default meetup zone, and accept the host agreement.
+2. **Add books:** tap `+ Tambah Buku` or go to `Koleksi`. Use `Scan ML Kit` to scan ISBN barcodes and auto-fill book details.
+3. **Handle requests (`Pustakawan` > `Permintaan`):** review the borrower's profile and locked deposit. You can change the meetup spot/Drop-Point, reject the request (immediately refunds the borrower), or approve it while uploading 2 initial condition photos.
+4. **Inspect returns & release escrow (`Pustakawan` > `Dipinjam`):** when a borrower submits a return, open the inspection sheet, match code `PST-XXXX`, and compare before/after photos.
+   - If intact: tap **Cairkan & Terima Kembali** to refund the borrower (and credit your 80% late fee if overdue).
+   - If damaged: switch to **Lapor Kerusakan / Mediasi** to agree on a partial deduction or hold escrow for campus admin mediation.
+5. **`Dampak` tab:** shows estimated student savings from books you shared, total protected escrow, and open *Book Requests* from the community tab.
 
-### A. Sign Up & Campus Verification
-1. Launch **PustakaOne** and swipe through the 4-step **Onboarding** introduction.
-2. Tap **Masuk** (Sign In) or **Daftar Akun** (3-step registration):
-   - **Step 1:** Choose initial role (*Peminjam* or *Pustakawan*), enter your **Unsri Campus Email**, **Personal Email**, and password.
-   - **Step 2:** Fill in your full name (matching KTM), major, class year, and campus residence.
-   - **Step 3:** Enter the **6-digit OTP** and accept the free-borrowing & escrow pledge.
-3. Review the quick **Escrow Guide**, then enter the main app.
+## Tech Stack
 
----
-
-### B. Borrower (*Peminjam*) Guide
-
-1. **Discover Books on `Beranda` (Home)**
-   - Search by title/author or filter by category (*Teknologi, Ekonomi, Bisnis, Filsafat, Sejarah & Politik, Fiksi, Pengembangan Diri*).
-   - When multiple hosts own the same title, open the book detail sheet and tap **`Cek Jarak`** to compare distance to each host's campus meetup spot and deposit amount.
-2. **Top Up Escrow via `QRIS` (If Balance Is Short)**
-   - If your active balance is below the required deposit, the button automatically shows the exact shortfall (*Poka-Yoke Guard*).
-   - Scan the dynamic QRIS code via any Indonesian e-wallet or m-banking app (*GoPay, OVO, DANA, ShopeePay, Livin', BCA Mobile, etc.*).
-3. **Request a Book (Two-Way Approval)**
-   - Choose **Zona Kampus** (with a preferred time slot) or **Titip Drop-Point** (24-hour flexible pickup).
-   - Tap **Pinjam Gratis · Kunci Escrow**. Your request appears under **`Pinjaman → Menunggu`** (*Awaiting Host Approval*) and is immediately sent to the host's inbox.
-4. **Pickup Handover (GPS + 2 Photos)**
-   - Once the host approves, the status updates to **Disetujui · Siap Diambil** and **Serah-Terima Ambil** unlocks.
-   - Share verification code **`PST-XXXX`**, update 1-tap presence (*OTW / Di Lokasi / Drop-Point*), tap **`Cek Lokasi Saya`** on the **Lokasi Temu** card, and capture **2 initial condition photos** (*Front Cover* & *Page Edges*).
-   - Tap **Konfirmasi & Mulai Masa Baca** — the book moves to **`Pinjaman → Aktif`**.
-5. **Extend or Return a Book**
-   - Need extra reading time? Tap **Perpanjang +3 Hr** (free, max 1× before due date).
-   - To return, tap **Kembalikan Buku**, verify **Lokasi Temu**, upload **2 return condition photos**, and tap **Ajukan Pengembalian & Kirim 2 Foto**.
-   - Escrow stays safely locked until the host completes physical inspection and taps **Cairkan & Terima Kembali**, refunding 100% of your deposit into your active balance and logging it under **`Pinjaman → Riwayat`** and **`Profil → Mutasi`**.
-6. **Engage in `Komunitas` & `Ulasan`**
-   - Share reading stories or post a *Book Request* in **`Komunitas`**.
-   - Read and submit book essays in the dark editorial **`Ulasan`** tab.
-
----
-
-### C. Host (*Pustakawan*) Guide
-
-1. **One-Time Host Activation**
-   - Switch the top toggle to **`Pustakawan`** and complete 3 verification steps:
-     1. **Physical Unsri KTM Photo** (verified via on-device card & NIM/Unsri OCR detection).
-     2. **List Your First Book** with 2 physical proof photos.
-     3. **80% Compensation Payout Account** (*DANA / GoPay / OVO / Bank*), default campus meetup zone, and Host Pact.
-2. **Add Books to Campus Catalog**
-   - Tap **`+ Tambah Buku`** (or visit **`Koleksi`**).
-   - Tap **`Scan ML Kit`** to scan the ISBN barcode and auto-fill book metadata. Existing titles are automatically grouped as additional copies.
-3. **Manage Requests (`Pustakawan → Permintaan`)**
-   - Review the borrower's campus profile and locked escrow badge.
-   - Choose **Ubah Titik / Drop-Point** to adjust location without chat, **Tolak** (refunds borrower escrow), or **Setujui Pinjaman** with 2 initial handover photos.
-4. **Inspect Returns & Release Escrow (`Pustakawan → Dipinjam`)**
-   - When a borrower submits a return, the card highlights with **Peminjam Mengajukan Pengembalian · Perlu Cek Fisik** and a **Lokasi Terverifikasi** badge.
-   - Tap **Periksa 2 Foto & Cairkan Escrow**, verify code `PST-XXXX`, and compare **Before vs After** photos:
-     - **Good Condition:** tap **Cairkan & Terima Kembali** to refund the borrower's escrow (and credit your 80% late compensation if overdue).
-     - **Damaged:** switch to **Lapor Kerusakan / Mediasi** for an agreed partial claim or hold escrow for Campus Admin mediation.
-5. **Track Literacy Impact (`Dampak`)**
-   - View estimated student savings generated by your books, protected escrow total, and fulfill open *Book Requests* from fellow Unsri students in 1 tap.
-
----
-
-## Architecture & Native Android Capabilities
-
-| Layer | Technology / Plugin | Purpose |
+| Layer | Tech / Plugin | Role |
 |---|---|---|
-| **UI & State** | React 19, TypeScript, Vite 8, Tailwind CSS 4, Motion | Full-screen mobile shell, Alabaster light theme & NYT dark editorial theme |
-| **Camera & Object Detection** | `@capacitor/camera` + `ObjectDetectorPlugin` (ML Kit Image Labeling 17.0.9 & Text Recognition 16.0.1) | Native camera + offline on-device verification for books & Unsri KTM cards |
-| **Meetup Proximity (GPS)** | `@capacitor/geolocation` | Haversine distance verification to Unsri campus safe zones & Drop-Points |
-| **ISBN Barcode Scanner** | `@capacitor-mlkit/barcode-scanning` | Native ISBN-13/10 scanning + Google Books & OpenLibrary metadata lookup |
-| **Push Notifications** | `@capacitor/push-notifications` | Android FCM + 4 Notification Channels (*Handover, Escrow, Community, Editorial*) |
-| **Deep Links & Navigation** | `@capacitor/app`, `@capacitor/status-bar`, `@capacitor/splash-screen`, `@capacitor/clipboard` | `pustakaone://` scheme, `https://pustakaone.id` App Links, hardware Back & adaptive status bar |
-| **Database & Storage** | Supabase (`@supabase/supabase-js`) | ACID PostgreSQL + RLS + Escrow RPCs + private proof-photo bucket |
-| **QRIS Payment Gateway** | Midtrans Core API / Xendit QRIS (`server/qrisServer.ts` & `supabase/functions/`) | Live dynamic QRIS generation + SHA-512 / callback-token webhook settlement |
-
----
+| Frontend & UI | React 19, TypeScript, Vite 8, Tailwind CSS 4, Motion | Full-screen mobile UI, light theme and dark mode for Reviews |
+| Camera & Vision | `@capacitor/camera`, `ObjectDetectorPlugin` (ML Kit Image Labeling 17.0.9 & Text Recognition 16.0.1) | Native Android camera + offline book and KTM object verification |
+| Meetup GPS | `@capacitor/geolocation` | Haversine distance check to campus safe zones and Drop-Points |
+| ISBN Scanner | `@capacitor-mlkit/barcode-scanning` | ISBN-13/10 barcode scan + Google Books & OpenLibrary lookup |
+| Notifications | `@capacitor/push-notifications` | Android FCM with 4 notification channels (Handover, Escrow, Community, Reviews) |
+| Deep Links & Native UI | `@capacitor/app`, `@capacitor/status-bar`, `@capacitor/splash-screen`, `@capacitor/clipboard` | `pustakaone://` scheme, `https://pustakaone.id` App Links, Android Back button |
+| Database & Storage | Supabase (`@supabase/supabase-js`) | PostgreSQL, Row Level Security, escrow RPCs, and photo storage |
+| QRIS Payments | Midtrans Core API / Xendit QRIS (`server/qrisServer.ts`, `supabase/functions/`) | Dynamic QRIS generation and webhook verification |
 
 ## Project Structure
 
 ```text
-├── android/                     # Native Android Studio project (Capacitor 7 + ML Kit plugin)
-├── public/                      # Public static assets (favicon.svg)
+├── android/                     # Android Studio project (Capacitor 7 + ML Kit plugin)
+├── public/                      # Static assets (favicon.svg)
 ├── server/
-│   └── qrisServer.ts            # Express QRIS gateway server (Midtrans & Xendit + Webhooks)
+│   └── qrisServer.ts            # Express server for QRIS gateway & webhooks
 ├── src/
 │   ├── components/
-│   │   ├── auth/                # Login, 3-step Sign Up & OTP screens
-│   │   ├── onboarding/          # 4-step Onboarding & Escrow Explainer
+│   │   ├── auth/                # Login, 3-step sign up, and OTP screens
+│   │   ├── onboarding/          # Intro screens and escrow guide
 │   │   ├── sheets/              # Bottom sheets, QuickPhotoCapture, MeetupProximityCard
 │   │   └── tabs/                # Beranda, Pinjaman, Komunitas, Ulasan, Pustakawan, Koleksi, Dampak, Profil
-│   ├── data/                    # Initial campus catalog, philosophers dataset & tests
+│   ├── data/                    # Starter catalog, philosophers dataset, and data tests
 │   ├── services/
-│   │   ├── native/              # Capacitor bridges (camera, ML Kit vision, barcode, GPS, FCM, deep links)
-│   │   ├── authService.ts       # Supabase Auth + persistent local session cache
-│   │   ├── dataService.ts       # PostgreSQL & Storage synchronization
-│   │   └── qrisService.ts       # QRIS order creation, QR matrix rendering & status polling
-│   ├── types/                   # TypeScript domain models (pustaka.ts)
-│   └── utils/                   # Business logic (escrow, reputation, proximity, vision, curation) + 60 unit tests
+│   │   ├── native/              # Capacitor wrappers (camera, ML Kit, barcode, GPS, FCM, deep links)
+│   │   ├── authService.ts       # Supabase auth and local session cache
+│   │   ├── dataService.ts       # PostgreSQL and Storage sync
+│   │   └── qrisService.ts       # QRIS orders, QR rendering, and status polling
+│   ├── types/                   # Core TypeScript types (pustaka.ts)
+│   └── utils/                   # Escrow, reputation, GPS, vision checks, curation, and unit tests
 ├── supabase/
-│   ├── migrations/              # ACID PostgreSQL schema, RLS, triggers & RPCs
+│   ├── migrations/              # PostgreSQL tables, RLS, triggers, and RPCs
 │   └── functions/               # Supabase Edge Functions (qris-topup & qris-webhook)
-├── ANDROID_SETUP.md             # Detailed guide for Android Studio, Supabase, QRIS & FCM setup
-└── .env.example                 # Environment variables template
+├── ANDROID_SETUP.md             # Setup guide for Android Studio, Supabase, QRIS, and FCM
+└── .env.example                 # Example environment variables
 ```
-
----
 
 ## Running & Building Locally (After Downloading ZIP / Cloning)
 
-> **Why is the GitHub repository / ZIP only ~4 MB?**
-> GitHub stores only the clean source code (`src/`, `server/`, `supabase/`, and native `android/` sources). Heavy generated folders like `node_modules/` (~200 MB), `dist/`, and `android/app/build/` (~390 MB) are intentionally excluded via `.gitignore` and are recreated automatically by the steps below.
->
-> - **Just want to install the app on your Android phone?** Skip downloading the ZIP and grab the pre-built **`PustakaOne-android.apk` (~116 MB)** directly from [GitHub Releases](https://github.com/Rubeniacs/PustakaOne/releases/latest).
-> - **Want to contribute via Pull Requests?** Use `git clone https://github.com/Rubeniacs/PustakaOne.git` instead of *Download ZIP* (the ZIP archive does not include `.git` history).
+**Why is the GitHub repo / ZIP only ~4 MB?**
+The repository only tracks source code. Generated folders such as `node_modules/` (~200 MB), `dist/`, and `android/app/build/` (~390 MB) are excluded via `.gitignore` and rebuilt automatically using the steps below.
+
+- If you only want to install the app on an Android phone, download [PustakaOne-android.apk](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk) (~116 MB) directly from Releases.
+- If you plan to contribute via Pull Requests, use `git clone https://github.com/Rubeniacs/PustakaOne.git` instead of *Download ZIP* (the ZIP file does not include `.git`).
 
 ### Prerequisites
-- **Node.js 20+** (required for web & Capacitor)
-- **Android Studio & Android SDK** (includes JDK — required for building `.apk` / `.aab`)
+- Node.js 20 or newer
+- Android Studio and Android SDK (only needed for building `.apk` / `.aab`)
 
-### 1. Extract ZIP / Clone & Install Dependencies (`node_modules/`)
-Open the extracted folder (or cloned repo) in **PowerShell / Terminal** and run:
+### 1. Install Dependencies (`node_modules/`)
+Open the project folder in PowerShell or Terminal and run:
 ```bash
 npm install
 ```
 
-### 2. Configure Environment Variables (Optional)
-Copy `.env.example` to `.env.local` if you want to connect production backends (**Supabase PostgreSQL + Midtrans/Xendit QRIS + Firebase FCM**):
+### 2. Copy Environment File (Optional)
+If you want to connect Supabase, Midtrans/Xendit QRIS, and Firebase FCM, copy `.env.example` to `.env.local`:
 ```powershell
 # Windows (PowerShell)
 Copy-Item .env.example .env.local
@@ -193,28 +154,28 @@ Copy-Item .env.example .env.local
 # macOS / Linux
 cp .env.example .env.local
 ```
-*(Without configuring keys, the app runs out of the box in full local simulation mode. See [ANDROID_SETUP.md](ANDROID_SETUP.md) for production setup.)*
+Without API keys, the app still runs in local simulation mode. See [ANDROID_SETUP.md](ANDROID_SETUP.md) for backend setup details.
 
-### 3. Build Web Bundle (`dist/`) & Sync to Android
+### 3. Build Web Bundle & Sync to Android
 ```bash
 npm run cap:sync
 ```
-This runs `vite build` to generate `dist/` and copies the compiled web bundle and Capacitor plugins into `android/`.
+This runs `vite build` to create `dist/` and copies the output into the Android project.
 
-### 4. Run Web Preview in Browser
+### 4. Run in Browser
 ```bash
 npm run dev
 ```
 Open `http://localhost:3000`.
 
-### 5. Build & Run the Android App (`.apk` / `.aab`)
-**Option A — Using Android Studio (Recommended):**
+### 5. Build the Android APK
+**With Android Studio:**
 ```bash
 npm run cap:open
 ```
-Wait for *Gradle Sync* to complete, select an Emulator or Android device (with USB Debugging enabled), then click **Run (▶)** or **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+Wait for *Gradle Sync* to finish, select an Emulator or Android device (with USB Debugging enabled), and click **Run (▶)** or **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
 
-**Option B — Directly from Terminal (Without Opening Android Studio):**
+**From the Terminal:**
 ```powershell
 # Windows (PowerShell)
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
@@ -226,15 +187,13 @@ cd android
 cd android
 ./gradlew assembleDebug
 ```
-The compiled APK will be generated at `android/app/build/outputs/apk/debug/app-debug.apk`.
+The built APK will be saved to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ### 6. Run Type Check & Unit Tests
 ```bash
 npm run lint
 npx tsx --test src/utils/*.test.ts src/data/*.test.ts
 ```
-
----
 
 ## License
 
