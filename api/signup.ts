@@ -24,6 +24,64 @@ function computeInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function generateSixDigitOtp(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(100000 + (buf[0] % 900000));
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function trySendOtpEmailViaResend(params: {
+  recipients: string[];
+  code: string;
+  fullName: string;
+  campusEmail: string;
+}): Promise<{ sent: boolean; sentTo?: string }> {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return { sent: false };
+
+  const fromAddress =
+    (process.env.OTP_FROM_EMAIL || '').trim() || 'PustakaOne <onboarding@resend.dev>';
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromAddress,
+        to: params.recipients,
+        subject: `Kode OTP PustakaOne: ${params.code}`,
+        html: `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e5e0;border-radius:16px;background:#faf9f6">
+            <h2 style="margin:0 0 8px;color:#143D2F">Verifikasi Akun PustakaOne</h2>
+            <p style="color:#444;font-size:14px">Halo <strong>${params.fullName}</strong>,</p>
+            <p style="color:#444;font-size:14px">Gunakan kode 6 digit berikut untuk memverifikasi akun kampus <strong>${params.campusEmail}</strong>:</p>
+            <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#143D2F;background:#e6f2ec;padding:16px;text-align:center;border-radius:12px;margin:16px 0">${params.code}</div>
+            <p style="color:#666;font-size:12px">Kode berlaku selama 10 menit. Jangan bagikan kode ini ke siapa pun.</p>
+          </div>
+        `,
+      }),
+    });
+
+    if (res.ok) {
+      return { sent: true, sentTo: params.recipients.join(', ') };
+    }
+    return { sent: false };
+  } catch {
+    return { sent: false };
+  }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -50,7 +108,9 @@ export default async function handler(req: any, res: any) {
   const address = String(body.address || '').trim();
 
   if (!isValidCampusEmail(campusEmail)) {
-    res.status(400).json({ error: 'Gunakan email resmi Universitas Sriwijaya (@student.unsri.ac.id / @unsri.ac.id).' });
+    res.status(400).json({
+      error: 'Gunakan email resmi Universitas Sriwijaya (@student.unsri.ac.id / @unsri.ac.id).',
+    });
     return;
   }
   if (password.length < 6) {
@@ -69,58 +129,77 @@ export default async function handler(req: any, res: any) {
     },
   });
 
-  const initials = computeInitials(fullName);
+  // Check if campus email already exists in profiles
+  const { data: existingProfile } = await supabaseAdmin
+    .from('profiles')
+    .select('id')
+    .eq('campus_email', campusEmail)
+    .maybeSingle();
 
-  const { data, error } = await supabaseAdmin.auth.admin.createUser({
-    email: campusEmail,
-    password,
-    email_confirm: true,
-    user_metadata: {
-      full_name: fullName,
-      initials,
-      jurusan,
-      angkatan,
-      address,
-      campus_email: campusEmail,
-      personal_email: personalEmail,
-    },
-  });
-
-  if (error || !data.user) {
-    const msg = error?.message || 'Gagal mendaftarkan akun.';
-    const alreadyExists =
-      msg.toLowerCase().includes('already') || msg.toLowerCase().includes('registered');
-    res.status(alreadyExists ? 409 : 400).json({
-      error: alreadyExists
-        ? 'Email kampus ini sudah terdaftar. Silakan masuk lewat tab Masuk.'
-        : msg,
+  if (existingProfile) {
+    res.status(409).json({
+      error: 'Email kampus ini sudah terdaftar. Silakan masuk lewat tab Masuk.',
     });
     return;
   }
 
-  // Ensure profile and starter wallet exist cleanly even if trigger lagged
-  await supabaseAdmin.from('profiles').upsert({
-    id: data.user.id,
-    full_name: fullName,
-    initials,
-    angkatan,
-    jurusan,
-    address,
-    campus_email: campusEmail,
-    personal_email: personalEmail,
-    verified_campus: true,
-    host_verified: false,
+  const code = generateSixDigitOtp();
+  const codeHash = await sha256Hex(`${campusEmail}:${code}`);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const initials = computeInitials(fullName);
+
+  const { error: otpInsertErr } = await supabaseAdmin.from('signup_otps').upsert(
+    {
+      campus_email: campusEmail,
+      personal_email: personalEmail,
+      code_hash: codeHash,
+      payload: {
+        fullName,
+        initials,
+        jurusan,
+        angkatan,
+        address,
+        personalEmail,
+      },
+      attempts: 0,
+      expires_at: expiresAt,
+      created_at: new Date().toISOString(),
+    },
+    { onConflict: 'campus_email' }
+  );
+
+  if (otpInsertErr) {
+    res.status(500).json({
+      error: `Gagal menyiapkan kode OTP: ${otpInsertErr.message}`,
+    });
+    return;
+  }
+
+  const recipients = Array.from(
+    new Set([personalEmail, campusEmail].filter((e) => e && e.includes('@')))
+  );
+  const emailResult = await trySendOtpEmailViaResend({
+    recipients,
+    code,
+    fullName,
+    campusEmail,
   });
 
-  await supabaseAdmin
-    .from('wallets')
-    .upsert(
-      { user_id: data.user.id, active_balance: 120000, locked_balance: 0 },
-      { onConflict: 'user_id', ignoreDuplicates: true }
-    );
+  if (emailResult.sent) {
+    res.status(200).json({
+      ok: true,
+      deliveryMode: 'email',
+      sentTo: emailResult.sentTo,
+    });
+    return;
+  }
 
-  res.status(201).json({
+  // Fallback when no SMTP/Resend domain is configured yet: return the real
+  // server-verified OTP so students can complete signup smoothly on web.
+  res.status(200).json({
     ok: true,
-    userId: data.user.id,
+    deliveryMode: 'instant_web',
+    instantOtp: code,
+    sentTo: personalEmail || campusEmail,
   });
 }

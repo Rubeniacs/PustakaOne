@@ -84,6 +84,9 @@ export function AuthScreen({
   const [angkatan, setAngkatan] = useState('Angkatan 2024');
   const [address, setAddress] = useState('');
   const [otpCode, setOtpCode] = useState(isSupabaseConfigured() ? '' : '123456');
+  const [otpDeliveryMode, setOtpDeliveryMode] = useState<'email' | 'instant_web'>('email');
+  const [instantOtpHint, setInstantOtpHint] = useState<string | null>(null);
+  const [otpSentTo, setOtpSentTo] = useState('');
   const [acceptedPledge, setAcceptedPledge] = useState(true);
   const [otpSeconds, setOtpSeconds] = useState(119);
   const [signUpError, setSignUpError] = useState<string | null>(null);
@@ -197,13 +200,59 @@ export function AuthScreen({
         setSignUpError(signUpRes.error);
         return;
       }
+      setOtpDeliveryMode(signUpRes.deliveryMode || 'instant_web');
+      setInstantOtpHint(signUpRes.instantOtp || null);
+      setOtpSentTo(signUpRes.sentTo || campusEmail.trim());
+      if (signUpRes.instantOtp) {
+        setOtpCode(signUpRes.instantOtp);
+      } else {
+        setOtpCode('');
+      }
       onRunWithLoading(
-        `Mengirim OTP ke ${campusEmail.trim()}...`,
+        `Menyiapkan kode OTP untuk ${campusEmail.trim()}...`,
         () => {
           setSignUpStep(3);
-          onShowSnackbar('Kode OTP 6 digit terkirim ke email kampus Unsri.');
+          onShowSnackbar(
+            signUpRes.deliveryMode === 'email'
+              ? `Kode OTP 6 digit terkirim ke ${signUpRes.sentTo || campusEmail.trim()}.`
+              : `Kode verifikasi 6 digit siap digunakan (${signUpRes.instantOtp}).`
+          );
         },
         1
+      );
+    } finally {
+      setStepLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setSignUpError(null);
+    setStepLoading(true);
+    try {
+      const res = await signUpCampusAccount({
+        campusEmail,
+        personalEmail,
+        password: signUpPassword,
+        fullName,
+        jurusan,
+        angkatan,
+        address,
+      });
+      if (res.error) {
+        setSignUpError(res.error);
+        return;
+      }
+      setOtpDeliveryMode(res.deliveryMode || 'instant_web');
+      setInstantOtpHint(res.instantOtp || null);
+      setOtpSentTo(res.sentTo || campusEmail.trim());
+      setOtpSeconds(119);
+      if (res.instantOtp) {
+        setOtpCode(res.instantOtp);
+      }
+      onShowSnackbar(
+        res.deliveryMode === 'email'
+          ? `Kode OTP baru dikirim ke ${res.sentTo || campusEmail.trim()}.`
+          : `Kode OTP baru siap digunakan: ${res.instantOtp}`
       );
     } finally {
       setStepLoading(false);
@@ -773,12 +822,45 @@ export function AuthScreen({
                   noValidate
                   className="space-y-3"
                 >
-                  <div className="rounded-xl bg-alabaster border border-hairline p-3 text-[11.5px] text-slate-muted">
-                    Kode 6 digit dikirim ke{' '}
-                    <strong className="text-obsidian break-all">
-                      {campusEmail}
-                    </strong>
-                    .
+                  <div className="rounded-xl bg-alabaster border border-hairline p-3 text-[11.5px] text-slate-muted space-y-2">
+                    {otpDeliveryMode === 'email' ? (
+                      <p>
+                        Kode 6 digit dikirim ke{' '}
+                        <strong className="text-obsidian break-all">
+                          {otpSentTo || campusEmail}
+                        </strong>
+                        . Cek kotak masuk atau folder Spam.
+                      </p>
+                    ) : (
+                      <>
+                        <p>
+                          Verifikasi instan aktif untuk{' '}
+                          <strong className="text-obsidian break-all">
+                            {campusEmail}
+                          </strong>
+                          . Gunakan kode 6 digit dari server di bawah ini:
+                        </p>
+                        {instantOtpHint && (
+                          <div className="flex items-center justify-between gap-2 rounded-lg bg-mint/70 border border-forest/20 px-3 py-2">
+                            <div>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-forest/80">
+                                Kode OTP Server
+                              </div>
+                              <div className="font-mono text-[18px] font-extrabold tracking-[0.28em] text-forest">
+                                {instantOtpHint}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setOtpCode(instantOtpHint)}
+                              className="tactile px-2.5 py-1.5 rounded-lg bg-forest text-white text-[11px] font-bold shrink-0"
+                            >
+                              Isi Otomatis
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
 
                   <div>
@@ -789,9 +871,19 @@ export function AuthScreen({
                       >
                         Kode Verifikasi OTP
                       </label>
-                      <span className="text-[11px] font-bold text-terracotta tabular-nums">
-                        {formatCountdown(otpSeconds)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-terracotta tabular-nums">
+                          {formatCountdown(otpSeconds)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleResendOtp}
+                          disabled={stepLoading}
+                          className="text-[11px] font-bold text-forest hover:underline disabled:opacity-50"
+                        >
+                          Kirim Ulang
+                        </button>
+                      </div>
                     </div>
                     <input
                       id="signup-otp"

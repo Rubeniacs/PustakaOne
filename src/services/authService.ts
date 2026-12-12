@@ -197,14 +197,19 @@ export async function signUpCampusAccount(params: {
   jurusan: string;
   angkatan: string;
   address: string;
-}): Promise<{ needsOtp: boolean; error?: string }> {
+}): Promise<{
+  needsOtp: boolean;
+  deliveryMode?: 'email' | 'instant_web';
+  instantOtp?: string;
+  sentTo?: string;
+  error?: string;
+}> {
   const cleanCampus = params.campusEmail.trim().toLowerCase();
   const cleanPersonal = params.personalEmail.trim().toLowerCase();
   const cleanName = params.fullName.trim();
 
   if (isSupabaseConfigured() && supabase) {
-    // Prefer server-side verified campus signup (/api/signup on Vercel) so students
-    // do not get blocked by free-tier SMTP hourly rate limits.
+    // Use server-side OTP generation + email delivery (/api/signup on Vercel)
     try {
       const apiRes = await fetch('/api/signup', {
         method: 'POST',
@@ -220,8 +225,18 @@ export async function signUpCampusAccount(params: {
         }),
       });
       if (apiRes.ok) {
+        const resJson = (await apiRes.json().catch(() => ({}))) as {
+          deliveryMode?: 'email' | 'instant_web';
+          instantOtp?: string;
+          sentTo?: string;
+        };
         pendingSignupPasswords.set(cleanCampus, params.password);
-        return { needsOtp: true };
+        return {
+          needsOtp: true,
+          deliveryMode: resJson.deliveryMode || 'instant_web',
+          instantOtp: resJson.instantOtp,
+          sentTo: resJson.sentTo || cleanPersonal || cleanCampus,
+        };
       }
       if (apiRes.status === 400 || apiRes.status === 409) {
         const errJson = (await apiRes.json().catch(() => ({}))) as { error?: string };
@@ -259,10 +274,10 @@ export async function signUpCampusAccount(params: {
     if (data.session) {
       pendingSignupPasswords.set(cleanCampus, params.password);
     }
-    return { needsOtp: true };
+    return { needsOtp: true, deliveryMode: 'email', sentTo: cleanCampus };
   }
 
-  return { needsOtp: true };
+  return { needsOtp: true, deliveryMode: 'instant_web', instantOtp: '123456', sentTo: cleanCampus };
 }
 
 export async function verifyCampusOtp(params: {
@@ -281,6 +296,25 @@ export async function verifyCampusOtp(params: {
       if (!/^\d{6}$/.test(params.otpCode.trim())) {
         return { error: 'Masukkan 6 digit kode verifikasi kampus terlebih dahulu.' };
       }
+
+      // Verify OTP on server and create confirmed Supabase user
+      const verifyApiRes = await fetch('/api/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          campusEmail: cleanCampus,
+          otpCode: params.otpCode.trim(),
+          password: pendingPassword,
+        }),
+      });
+
+      if (!verifyApiRes.ok) {
+        const errJson = (await verifyApiRes.json().catch(() => ({}))) as { error?: string };
+        return {
+          error: errJson.error || 'Kode OTP tidak valid atau sudah kedaluwarsa.',
+        };
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanCampus,
         password: pendingPassword,
@@ -348,8 +382,12 @@ export async function requestPasswordReset(
   email: string
 ): Promise<{ ok: boolean; error?: string }> {
   if (isSupabaseConfigured() && supabase) {
+    const redirectTo =
+      typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+        ? window.location.origin
+        : 'pustakaone://auth-callback';
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: 'pustakaone://auth-callback',
+      redirectTo,
     });
     if (error) {
       return { ok: false, error: error.message };

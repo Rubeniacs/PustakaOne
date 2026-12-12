@@ -111,15 +111,23 @@ import {
   loadLocalPersistedState,
   saveLocalPersistedState,
   subscribeToLiveSupabaseChanges,
+  syncBookAvailabilityToSupabase,
   syncBookInsertToSupabase,
+  syncBorrowerCancelLoanToSupabase,
   syncBorrowerPickupToSupabase,
   syncBorrowerReturnToSupabase,
   syncBorrowRequestToSupabase,
+  syncCommunityPostFulfilledToSupabase,
+  syncCommunityPostLikeToSupabase,
   syncCommunityPostToSupabase,
   syncDeviceFcmToken,
   syncHostApproveToSupabase,
   syncHostCompleteReturnToSupabase,
   syncHostRejectToSupabase,
+  syncHostStartMediationToSupabase,
+  syncLoanCheckInToSupabase,
+  syncLoanExtendToSupabase,
+  syncLoanRescheduleToSupabase,
   syncProfileToSupabase,
   syncReviewToSupabase,
   syncTopUpToSupabase,
@@ -814,6 +822,15 @@ export default function App() {
           : l
       )
     );
+    if (isSupabaseConfigured() && currentUserId) {
+      void syncLoanCheckInToSupabase(
+        loanId,
+        status,
+        nextPickup,
+        switchToDropPoint ? 'dropoff' : target.handoverMode,
+        switchToDropPoint ? DROPOFF_TIME_SLOT : target.timeSlot
+      );
+    }
     showSnackbar(
       switchToDropPoint
         ? `Dialihkan ke ${nextPickup}. Pustakawan otomatis menerima notifikasi kode PST.`
@@ -827,19 +844,24 @@ export default function App() {
     setExtendLoanId(null);
 
     runWithLoading('Memperbarui tenggat peminjaman...', () => {
+      const nextDaysLeft = target.daysLeft + 3;
+      const nextTotalDays = target.totalDays + 3;
       setLoans((prev) =>
         prev.map((l) =>
           l.id === loanId
             ? {
                 ...l,
-                daysLeft: l.daysLeft + 3,
-                totalDays: l.totalDays + 3,
+                daysLeft: nextDaysLeft,
+                totalDays: nextTotalDays,
                 dueDateLabel: '3 Des 2026',
                 extended: true,
               }
             : l
         )
       );
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncLoanExtendToSupabase(loanId, nextDaysLeft, nextTotalDays, '3 Des 2026');
+      }
       showSnackbar(
         `Masa baca "${target.title}" diperpanjang +3 hari hingga 3 Des 2026.`
       );
@@ -865,6 +887,11 @@ export default function App() {
         },
         ...prev,
       ]);
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncBorrowerCancelLoanToSupabase(loanId).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
+      }
       showSnackbar(
         `Permintaan dibatalkan. ${formatRupiah(target.depositLocked)} kembali ke saldo.`
       );
@@ -1127,6 +1154,14 @@ export default function App() {
           )
         );
       }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncLoanRescheduleToSupabase(
+          req.linkedLoanId ?? req.id,
+          handover.location,
+          handover.mode,
+          handover.timeSlot
+        );
+      }
       showSnackbar(
         `Titik temu ${req.borrower} diperbarui ke ${handover.location}.`
       );
@@ -1277,25 +1312,34 @@ export default function App() {
     if (!settlement.valid) return;
 
     if (payload.resolution === 'mediation') {
+      const disputeObj = {
+        status: 'mediation' as const,
+        reason: payload.reason,
+        note: payload.note,
+        claimAmount: 0,
+        heldAmount: settlement.heldInMediation,
+        reportedAt: 'Baru saja',
+        returnPhotos: payload.returnPhotos,
+      };
       runWithLoading('Menahan escrow & mengirim foto Sebelum–Sesudah ke Admin...', () => {
         setLentOut((prev) =>
           prev.map((entry) =>
             entry.id === lentId
               ? {
                   ...entry,
-                  dispute: {
-                    status: 'mediation',
-                    reason: payload.reason,
-                    note: payload.note,
-                    claimAmount: 0,
-                    heldAmount: settlement.heldInMediation,
-                    reportedAt: 'Baru saja',
-                    returnPhotos: payload.returnPhotos,
-                  },
+                  dispute: disputeObj,
                 }
               : entry
           )
         );
+        if (isSupabaseConfigured() && currentUserId) {
+          void syncHostStartMediationToSupabase(
+            item.linkedLoanId ?? item.id,
+            disputeObj
+          ).then(() => {
+            void hydrateFromSupabase(currentUserId);
+          });
+        }
         showSnackbar(
           `Escrow ${formatRupiah(settlement.heldInMediation)} ditahan · Foto Sebelum & Sesudah dikirim untuk Mediasi Admin.`
         );
@@ -1366,8 +1410,16 @@ export default function App() {
         void syncHostCompleteReturnToSupabase(
           item.linkedLoanId ?? item.id,
           latePenaltyTotal,
-          0,
-          null
+          payload.damageDeduction,
+          {
+            status: 'resolved',
+            reason: payload.reason,
+            note: payload.note,
+            claimAmount: payload.damageDeduction,
+            heldAmount: 0,
+            reportedAt: 'Baru saja',
+            returnPhotos: payload.returnPhotos,
+          }
         ).then(() => {
           void hydrateFromSupabase(currentUserId);
         });
@@ -1408,6 +1460,16 @@ export default function App() {
           },
           ...prev,
         ]);
+      }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncHostCompleteReturnToSupabase(
+          item.linkedLoanId ?? item.id,
+          linkedLoan?.penalty ?? 0,
+          0,
+          item.dispute ? { ...item.dispute, status: 'resolved' } : null
+        ).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
       }
       showSnackbar(
         `Mediasi "${item.bookTitle}" selesai & kasus ditutup bersama Admin Kampus.`
@@ -1460,9 +1522,15 @@ export default function App() {
   const handleApproveReview = (reviewId: string, promoteToFeatured: boolean) => {
     const target = editorialReviews.find((r) => r.id === reviewId);
     if (!target) return;
-    setEditorialReviews((prev) =>
-      approveReview(prev, reviewId, profile.fullName, promoteToFeatured)
+    const nextList = approveReview(
+      editorialReviews,
+      reviewId,
+      profile.fullName,
+      promoteToFeatured
     );
+    setEditorialReviews(nextList);
+    const updated = nextList.find((r) => r.id === reviewId);
+    if (updated) void syncReviewToSupabase(currentUserId, updated);
     if (promoteToFeatured) {
       setCurationDeskOpen(false);
     }
@@ -1476,9 +1544,10 @@ export default function App() {
   const handleRejectReview = (reviewId: string, note: string) => {
     const target = editorialReviews.find((r) => r.id === reviewId);
     if (!target) return;
-    setEditorialReviews((prev) =>
-      rejectReview(prev, reviewId, profile.fullName, note)
-    );
+    const nextList = rejectReview(editorialReviews, reviewId, profile.fullName, note);
+    setEditorialReviews(nextList);
+    const updated = nextList.find((r) => r.id === reviewId);
+    if (updated) void syncReviewToSupabase(currentUserId, updated);
     showSnackbar(`Draf "${target.title}" dikembalikan ke penulis (${note}).`);
   };
 
@@ -1489,9 +1558,16 @@ export default function App() {
   ) => {
     const target = editorialReviews.find((r) => r.id === reviewId);
     if (!target) return;
-    setEditorialReviews((prev) =>
-      toggleHideReview(prev, reviewId, profile.fullName, hide, reason)
+    const nextList = toggleHideReview(
+      editorialReviews,
+      reviewId,
+      profile.fullName,
+      hide,
+      reason
     );
+    setEditorialReviews(nextList);
+    const updated = nextList.find((r) => r.id === reviewId);
+    if (updated) void syncReviewToSupabase(currentUserId, updated);
     showSnackbar(
       hide
         ? `Ulasan "${target.title}" disembunyikan dari publik.`
@@ -1500,14 +1576,22 @@ export default function App() {
   };
 
   const handleDismissReviewReport = (reviewId: string) => {
-    setEditorialReviews((prev) =>
-      dismissReviewReport(prev, reviewId, profile.fullName)
+    const nextList = dismissReviewReport(
+      editorialReviews,
+      reviewId,
+      profile.fullName
     );
+    setEditorialReviews(nextList);
+    const updated = nextList.find((r) => r.id === reviewId);
+    if (updated) void syncReviewToSupabase(currentUserId, updated);
     showSnackbar('Laporan ditandai selesai & artikel tetap tayang.');
   };
 
   const handleReportReview = (reviewId: string, reason: string) => {
-    setEditorialReviews((prev) => reportReview(prev, reviewId, reason));
+    const nextList = reportReview(editorialReviews, reviewId, reason);
+    setEditorialReviews(nextList);
+    const updated = nextList.find((r) => r.id === reviewId);
+    if (updated) void syncReviewToSupabase(currentUserId, updated);
     showSnackbar(
       `Laporan terkirim ke Kurator Kampus (${reason}). Terima kasih sudah menjaga kualitas Ulasan!`
     );
@@ -1520,6 +1604,9 @@ export default function App() {
     setBooks((prev) =>
       prev.map((b) => (b.id === bookId ? { ...b, available: nextAvailable } : b))
     );
+    if (isSupabaseConfigured() && currentUserId) {
+      void syncBookAvailabilityToSupabase(bookId, nextAvailable);
+    }
     showSnackbar(
       nextAvailable
         ? `"${target.title}" kini Tersedia di katalog Beranda.`
@@ -1556,17 +1643,22 @@ export default function App() {
   };
 
   const handleTogglePostLike = (postId: number) => {
+    const target = communityPosts.find((p) => p.id === postId);
+    if (!target) return;
+    const nextLiked = !target.likedByMe;
+    const nextCount = Math.max(0, target.likesCount + (nextLiked ? 1 : -1));
     setCommunityPosts((prev) =>
-      prev.map((post) => {
-        if (post.id !== postId) return post;
-        const nextLiked = !post.likedByMe;
-        return {
-          ...post,
-          likedByMe: nextLiked,
-          likesCount: Math.max(0, post.likesCount + (nextLiked ? 1 : -1)),
-        };
-      })
+      prev.map((post) =>
+        post.id === postId
+          ? {
+              ...post,
+              likedByMe: nextLiked,
+              likesCount: nextCount,
+            }
+          : post
+      )
     );
+    void syncCommunityPostLikeToSupabase(currentUserId, postId, nextLiked, nextCount);
   };
 
   const handleStartFulfillRequest = (post: CommunityPost) => {
@@ -1603,6 +1695,7 @@ export default function App() {
     runWithLoading('Menambahkan buku ke Koleksi & Beranda...', () => {
       const createdBook: Book = {
         id: newId,
+        ownerId: currentUserId,
         ownerBookId: newId,
         available: true,
         title: data.title,
@@ -1622,11 +1715,20 @@ export default function App() {
         coverAccent: palette.accent,
       };
       setBooks((prev) => [createdBook, ...prev]);
-      void syncBookInsertToSupabase(currentUserId, createdBook).then(() => {
-        if (currentUserId && isSupabaseConfigured()) {
-          void hydrateFromSupabase(currentUserId);
+      void syncBookInsertToSupabase(currentUserId, createdBook).then(
+        (insertedId) => {
+          if (targetFulfillId !== null) {
+            void syncCommunityPostFulfilledToSupabase(
+              targetFulfillId,
+              profile.fullName,
+              insertedId
+            );
+          }
+          if (currentUserId && isSupabaseConfigured()) {
+            void hydrateFromSupabase(currentUserId);
+          }
         }
-      });
+      );
 
       if (targetFulfillId !== null) {
         setCommunityPosts((prev) =>
@@ -1707,6 +1809,7 @@ export default function App() {
     runWithLoading('Memverifikasi KTM, bukti buku & akun pencairan...', () => {
       const firstBook: Book = {
         id: newId,
+        ownerId: currentUserId,
         ownerBookId: newId,
         available: true,
         title: cleanedTitle,

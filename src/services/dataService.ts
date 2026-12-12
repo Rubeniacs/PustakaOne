@@ -385,31 +385,53 @@ export async function syncDeviceFcmToken(
 export async function syncBookInsertToSupabase(
   userId: string | null,
   book: Book
-): Promise<void> {
-  if (!userId || !isSupabaseConfigured() || !supabase) return;
+): Promise<number | null> {
+  if (!userId || !isSupabaseConfigured() || !supabase) return null;
   try {
-    await supabase.from('books').insert({
-      owner_id: userId,
-      available: book.available,
-      title: book.title,
-      normalized_title: normalizeBookTitle(book.title),
-      author: book.author,
-      isbn: book.isbn || null,
-      category: book.category,
-      condition: book.condition,
-      owner_name: book.owner,
-      owner_initials: book.initials,
-      jurusan: book.jurusan,
-      last_active: book.lastActive,
-      meetup: book.meetup,
-      deposit: book.deposit,
-      duration: book.duration,
-      borrow_count: book.borrowCount,
-      cover_bg: book.coverBg,
-      cover_accent: book.coverAccent,
-    });
+    const { data, error } = await supabase
+      .from('books')
+      .insert({
+        owner_id: userId,
+        available: book.available,
+        title: book.title,
+        normalized_title: normalizeBookTitle(book.title),
+        author: book.author,
+        isbn: book.isbn || null,
+        category: book.category,
+        condition: book.condition,
+        owner_name: book.owner,
+        owner_initials: book.initials,
+        jurusan: book.jurusan,
+        last_active: book.lastActive,
+        meetup: book.meetup,
+        deposit: book.deposit,
+        duration: book.duration,
+        borrow_count: book.borrowCount,
+        cover_bg: book.coverBg,
+        cover_accent: book.coverAccent,
+      })
+      .select('id')
+      .single();
+    if (error || !data) return null;
+    return Number(data.id);
   } catch {
-    // Non-fatal sync
+    return null;
+  }
+}
+
+export async function syncBookAvailabilityToSupabase(
+  bookId: number,
+  available: boolean
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { error } = await supabase
+      .from('books')
+      .update({ available })
+      .eq('id', bookId);
+    return !error;
+  } catch {
+    return false;
   }
 }
 
@@ -649,6 +671,152 @@ export async function syncHostCompleteReturnToSupabase(
     return !error && Boolean((data as { ok?: boolean } | null)?.ok);
   } catch {
     return false;
+  }
+}
+
+export async function syncBorrowerCancelLoanToSupabase(
+  loanId: number
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('borrower_cancel_pending_loan', {
+      p_loan_id: loanId,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLoanExtendToSupabase(
+  loanId: number,
+  daysLeft: number,
+  totalDays: number,
+  dueDateLabel: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { error } = await supabase
+      .from('loans')
+      .update({
+        days_left: daysLeft,
+        total_days: totalDays,
+        due_date_label: dueDateLabel,
+        extended: true,
+      })
+      .eq('id', loanId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLoanCheckInToSupabase(
+  loanId: number,
+  checkInStatus: 'scheduled' | 'otw' | 'arrived' | 'dropped_off',
+  pickup: string,
+  handoverMode: 'meetup' | 'dropoff',
+  timeSlot?: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { error } = await supabase
+      .from('loans')
+      .update({
+        check_in_status: checkInStatus,
+        pickup,
+        handover_mode: handoverMode,
+        time_slot: timeSlot ?? null,
+      })
+      .eq('id', loanId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLoanRescheduleToSupabase(
+  loanId: number,
+  pickup: string,
+  handoverMode: 'meetup' | 'dropoff',
+  timeSlot?: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { error } = await supabase
+      .from('loans')
+      .update({
+        pickup,
+        handover_mode: handoverMode,
+        time_slot: timeSlot ?? null,
+      })
+      .eq('id', loanId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncHostStartMediationToSupabase(
+  loanId: number,
+  dispute: unknown
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('host_start_mediation', {
+      p_loan_id: loanId,
+      p_dispute: dispute,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncCommunityPostLikeToSupabase(
+  userId: string | null,
+  postId: number,
+  liked: boolean,
+  likesCount: number
+): Promise<void> {
+  if (!userId || !isSupabaseConfigured() || !supabase) return;
+  try {
+    if (liked) {
+      await supabase
+        .from('community_post_likes')
+        .upsert({ post_id: postId, user_id: userId }, { onConflict: 'post_id,user_id' });
+    } else {
+      await supabase
+        .from('community_post_likes')
+        .delete()
+        .eq('post_id', postId)
+        .eq('user_id', userId);
+    }
+    await supabase
+      .from('community_posts')
+      .update({ likes_count: likesCount })
+      .eq('id', postId);
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function syncCommunityPostFulfilledToSupabase(
+  postId: number,
+  fulfilledBy: string,
+  fulfilledBookId: number | null
+): Promise<void> {
+  if (!isSupabaseConfigured() || !supabase) return;
+  try {
+    await supabase
+      .from('community_posts')
+      .update({
+        fulfilled_by: fulfilledBy,
+        fulfilled_book_id: fulfilledBookId,
+      })
+      .eq('id', postId);
+  } catch {
+    // Non-fatal
   }
 }
 
