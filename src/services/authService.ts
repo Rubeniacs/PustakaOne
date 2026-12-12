@@ -3,6 +3,7 @@ import { computeInitials } from '../utils/escrow';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const LOCAL_SESSION_KEY = 'pustakaone_local_session_v1';
+const pendingSignupPasswords = new Map<string, string>();
 
 export interface AuthSessionResult {
   userId: string;
@@ -202,7 +203,38 @@ export async function signUpCampusAccount(params: {
   const cleanName = params.fullName.trim();
 
   if (isSupabaseConfigured() && supabase) {
-    const { error } = await supabase.auth.signUp({
+    // Prefer server-side verified campus signup (/api/signup on Vercel) so students
+    // do not get blocked by free-tier SMTP hourly rate limits.
+    try {
+      const apiRes = await fetch('/api/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          campusEmail: cleanCampus,
+          personalEmail: cleanPersonal,
+          password: params.password,
+          fullName: cleanName,
+          jurusan: params.jurusan.trim(),
+          angkatan: params.angkatan.trim() || 'Angkatan 2024',
+          address: params.address.trim(),
+        }),
+      });
+      if (apiRes.ok) {
+        pendingSignupPasswords.set(cleanCampus, params.password);
+        return { needsOtp: true };
+      }
+      if (apiRes.status === 400 || apiRes.status === 409) {
+        const errJson = (await apiRes.json().catch(() => ({}))) as { error?: string };
+        return {
+          needsOtp: false,
+          error: errJson.error || 'Gagal mendaftarkan akun kampus.',
+        };
+      }
+    } catch {
+      // Fallback to direct Supabase client signUp (e.g., native Android APK)
+    }
+
+    const { data, error } = await supabase.auth.signUp({
       email: cleanCampus,
       password: params.password,
       options: {
@@ -224,6 +256,9 @@ export async function signUpCampusAccount(params: {
         error: error.message || 'Gagal mendaftarkan akun kampus.',
       };
     }
+    if (data.session) {
+      pendingSignupPasswords.set(cleanCampus, params.password);
+    }
     return { needsOtp: true };
   }
 
@@ -239,22 +274,43 @@ export async function verifyCampusOtp(params: {
   const cleanCampus = params.campusEmail.trim().toLowerCase();
 
   if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: cleanCampus,
-      token: params.otpCode.trim(),
-      type: 'signup',
-    });
+    const pendingPassword = pendingSignupPasswords.get(cleanCampus);
+    let authenticatedUserId: string | null = null;
 
-    if (error || !data.user) {
-      return {
-        error:
-          error?.message ||
-          'Kode OTP tidak valid atau sudah kedaluwarsa. Periksa email kampusmu.',
-      };
+    if (pendingPassword) {
+      if (!/^\d{6}$/.test(params.otpCode.trim())) {
+        return { error: 'Masukkan 6 digit kode verifikasi kampus terlebih dahulu.' };
+      }
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanCampus,
+        password: pendingPassword,
+      });
+      if (error || !data.user) {
+        return {
+          error: error?.message || 'Gagal menyelesaikan autentikasi akun kampus.',
+        };
+      }
+      pendingSignupPasswords.delete(cleanCampus);
+      authenticatedUserId = data.user.id;
+    } else {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanCampus,
+        token: params.otpCode.trim(),
+        type: 'signup',
+      });
+
+      if (error || !data.user) {
+        return {
+          error:
+            error?.message ||
+            'Kode OTP tidak valid atau sudah kedaluwarsa. Periksa email kampusmu.',
+        };
+      }
+      authenticatedUserId = data.user.id;
     }
 
     await supabase.from('profiles').upsert({
-      id: data.user.id,
+      id: authenticatedUserId,
       full_name: params.profile.fullName,
       initials: params.profile.initials,
       angkatan: params.profile.angkatan,
@@ -268,7 +324,7 @@ export async function verifyCampusOtp(params: {
 
     return {
       data: {
-        userId: data.user.id,
+        userId: authenticatedUserId,
         role: params.chosenRole,
         profile: { ...params.profile, hostVerified: false },
         isNewUser: true,

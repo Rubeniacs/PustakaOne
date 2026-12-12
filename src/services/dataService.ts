@@ -138,7 +138,7 @@ export async function fetchSupabaseAppState(
       result.balance = walletRes.data.active_balance;
     }
 
-    if (ledgerRes.data && ledgerRes.data.length > 0) {
+    if (Array.isArray(ledgerRes.data)) {
       result.ledger = ledgerRes.data.map((row) => ({
         id: Number(row.id),
         title: String(row.title),
@@ -154,6 +154,7 @@ export async function fetchSupabaseAppState(
     if (booksRes.data && booksRes.data.length > 0) {
       result.books = booksRes.data.map((b) => ({
         id: Number(b.id),
+        ownerId: b.owner_id ? String(b.owner_id) : null,
         ownerBookId: b.owner_book_id ? Number(b.owner_book_id) : null,
         available: Boolean(b.available),
         title: String(b.title),
@@ -174,7 +175,7 @@ export async function fetchSupabaseAppState(
       }));
     }
 
-    if (loansRes.data && loansRes.data.length > 0) {
+    if (Array.isArray(loansRes.data)) {
       const activeLoans: Loan[] = [];
       const historyItems: LoanHistoryItem[] = [];
       const hostRequests: BorrowRequest[] = [];
@@ -241,6 +242,8 @@ export async function fetchSupabaseAppState(
           if (row.status === 'pending' || row.status === 'rejected') {
             hostRequests.push({
               id: Number(row.id),
+              linkedLoanId: Number(row.id),
+              handoverCode: String(row.handover_code),
               borrower: String(row.borrower_name),
               initials: String(row.borrower_initials),
               jurusan: String(row.jurusan),
@@ -256,9 +259,16 @@ export async function fetchSupabaseAppState(
               coverBg: String(row.cover_bg || '#1B3B36'),
               coverAccent: String(row.cover_accent || '#D4A373'),
             });
-          } else if (row.status === 'active' || row.status === 'late' || row.status === 'mediation') {
+          } else if (
+            row.status === 'approved' ||
+            row.status === 'active' ||
+            row.status === 'late' ||
+            row.status === 'return_pending' ||
+            row.status === 'mediation'
+          ) {
             hostLent.push({
               id: Number(row.id),
+              linkedLoanId: Number(row.id),
               bookTitle: String(row.title),
               bookAuthor: String(row.author),
               borrower: String(row.borrower_name),
@@ -267,7 +277,11 @@ export async function fetchSupabaseAppState(
               daysLeft: Number(row.days_left ?? 7),
               lateDays: Number(row.late_days || 0),
               dueLabel:
-                Number(row.late_days || 0) > 0
+                row.status === 'approved'
+                  ? 'Siap Diambil'
+                  : row.status === 'return_pending'
+                  ? 'Ajukan Kembali'
+                  : Number(row.late_days || 0) > 0
                   ? `Telat ${row.late_days} Hari`
                   : `Sisa ${row.days_left} Hari`,
               pickupCode: String(row.handover_code),
@@ -276,6 +290,8 @@ export async function fetchSupabaseAppState(
               handoverMode: row.handover_mode || 'meetup',
               timeSlot: row.time_slot || undefined,
               handoverPhotos: row.handover_photos || undefined,
+              returnSubmitted: row.status === 'return_pending',
+              borrowerReturnPhotos: row.return_photos || undefined,
               dispute: row.dispute || undefined,
               coverBg: String(row.cover_bg || '#1B3B36'),
               coverAccent: String(row.cover_accent || '#D4A373'),
@@ -505,4 +521,188 @@ export async function uploadProofPhotoToSupabase(
   } catch {
     return null;
   }
+}
+
+export async function syncTopUpToSupabase(
+  amount: number,
+  title = 'Top-up Deposit QRIS'
+): Promise<number | null> {
+  if (!isSupabaseConfigured() || !supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('topup_wallet_balance', {
+      p_amount: amount,
+      p_title: title,
+    });
+    if (error) return null;
+    return typeof data === 'number' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncBorrowRequestToSupabase(params: {
+  bookId: number;
+  pickup: string;
+  handoverMode: 'meetup' | 'dropoff';
+  timeSlot?: string;
+  handoverCode: string;
+  dueDateLabel: string;
+}): Promise<{ ok: boolean; loanId?: number; error?: string }> {
+  if (!isSupabaseConfigured() || !supabase) return { ok: false };
+  try {
+    const { data, error } = await supabase.rpc('submit_borrow_request', {
+      p_book_id: params.bookId,
+      p_pickup: params.pickup,
+      p_handover_mode: params.handoverMode,
+      p_time_slot: params.timeSlot ?? null,
+      p_handover_code: params.handoverCode,
+      p_due_date_label: params.dueDateLabel,
+    });
+    if (error) return { ok: false, error: error.message };
+    const payload = data as { ok?: boolean; loan_id?: number; error?: string } | null;
+    if (!payload?.ok) {
+      return { ok: false, error: payload?.error || 'Gagal mengajukan pinjaman.' };
+    }
+    return { ok: true, loanId: payload.loan_id };
+  } catch {
+    return { ok: false, error: 'Gagal terhubung ke server database.' };
+  }
+}
+
+export async function syncHostApproveToSupabase(
+  loanId: number,
+  photos: unknown
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('host_approve_borrow_request', {
+      p_loan_id: loanId,
+      p_handover_photos: photos ?? null,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncHostRejectToSupabase(loanId: number): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('host_reject_borrow_request', {
+      p_loan_id: loanId,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncBorrowerPickupToSupabase(
+  loanId: number,
+  photos: unknown,
+  pickup: string
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('borrower_confirm_pickup', {
+      p_loan_id: loanId,
+      p_handover_photos: photos ?? null,
+      p_pickup: pickup,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function syncBorrowerReturnToSupabase(
+  loanId: number,
+  photos: unknown
+): Promise<{ ok: boolean; autoSettled?: boolean }> {
+  if (!isSupabaseConfigured() || !supabase) return { ok: false };
+  try {
+    const { data, error } = await supabase.rpc('borrower_submit_return', {
+      p_loan_id: loanId,
+      p_return_photos: photos ?? null,
+    });
+    const payload = data as { ok?: boolean; auto_settled?: boolean } | null;
+    return { ok: !error && Boolean(payload?.ok), autoSettled: Boolean(payload?.auto_settled) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function syncHostCompleteReturnToSupabase(
+  loanId: number,
+  penalty = 0,
+  damageClaim = 0,
+  dispute: unknown = null
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('host_complete_return', {
+      p_loan_id: loanId,
+      p_penalty: penalty,
+      p_damage_claim: damageClaim,
+      p_dispute: dispute ?? null,
+    });
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Subscribes to live PostgreSQL Realtime changes across core PustakaOne tables
+ * so actions by User A appear automatically on User B's device.
+ */
+export function subscribeToLiveSupabaseChanges(
+  userId: string,
+  onChange: () => void
+): () => void {
+  if (!isSupabaseConfigured() || !supabase || !userId) {
+    return () => {};
+  }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const triggerDebounced = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      onChange();
+    }, 350);
+  };
+
+  const channel = supabase
+    .channel(`pustakaone-live-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'books' },
+      triggerDebounced
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'loans' },
+      triggerDebounced
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'community_posts' },
+      triggerDebounced
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'editorial_reviews' },
+      triggerDebounced
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'wallets', filter: `user_id=eq.${userId}` },
+      triggerDebounced
+    )
+    .subscribe();
+
+  return () => {
+    if (timer) clearTimeout(timer);
+    void supabase?.removeChannel(channel);
+  };
 }

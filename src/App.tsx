@@ -105,15 +105,24 @@ import {
   toggleHideReview,
 } from './utils/reviewCuration';
 import { restoreAuthSession, signOutAccount } from './services/authService';
+import { isSupabaseConfigured } from './services/supabaseClient';
 import {
   fetchSupabaseAppState,
   loadLocalPersistedState,
   saveLocalPersistedState,
+  subscribeToLiveSupabaseChanges,
   syncBookInsertToSupabase,
+  syncBorrowerPickupToSupabase,
+  syncBorrowerReturnToSupabase,
+  syncBorrowRequestToSupabase,
   syncCommunityPostToSupabase,
   syncDeviceFcmToken,
+  syncHostApproveToSupabase,
+  syncHostCompleteReturnToSupabase,
+  syncHostRejectToSupabase,
   syncProfileToSupabase,
   syncReviewToSupabase,
+  syncTopUpToSupabase,
   uploadProofPhotoToSupabase,
 } from './services/dataService';
 import {
@@ -425,6 +434,14 @@ export default function App() {
     if (remote.editorialReviews) setEditorialReviews(remote.editorialReviews);
   }, []);
 
+  // Live multi-user Supabase Realtime sync across devices
+  useEffect(() => {
+    if (!isAuthenticated || !currentUserId || !isSupabaseConfigured()) return;
+    return subscribeToLiveSupabaseChanges(currentUserId, () => {
+      void hydrateFromSupabase(currentUserId);
+    });
+  }, [isAuthenticated, currentUserId, hydrateFromSupabase]);
+
   // Persist local cache so Android restarts never lose state even when offline
   useEffect(() => {
     saveLocalPersistedState({
@@ -641,6 +658,11 @@ export default function App() {
         },
         ...prev,
       ]);
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncTopUpToSupabase(amount, 'Top-up Deposit QRIS').then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
+      }
       showSnackbar(`Saldo bertambah ${formatRupiah(amount)} via QRIS.`);
 
       if (pendingBookIdAfterTopup !== null) {
@@ -654,6 +676,10 @@ export default function App() {
   const handleSubmitBorrow = (bookId: number, handover: HandoverSelection) => {
     const targetBook = books.find((b) => b.id === bookId);
     if (!targetBook) return;
+    if (targetBook.ownerId && currentUserId && targetBook.ownerId === currentUserId) {
+      showSnackbar('Kamu tidak dapat meminjam buku koleksi pribadimu sendiri.');
+      return;
+    }
     const eligibility = checkBookBorrowEligibility(
       targetBook,
       reputation,
@@ -666,6 +692,34 @@ export default function App() {
       return;
     }
     setDetailBookId(null);
+
+    if (isSupabaseConfigured() && currentUserId) {
+      const handoverCode = `PST-${Math.floor(1000 + Math.random() * 9000)}`;
+      setLoadingMessage('Mengirim permintaan ke Pustakawan & mengunci deposit...');
+      void syncBorrowRequestToSupabase({
+        bookId: targetBook.id,
+        pickup: handover.location,
+        handoverMode: handover.mode,
+        timeSlot: handover.timeSlot,
+        handoverCode,
+        dueDateLabel: `${targetBook.duration} hari baca`,
+      }).then(async (res) => {
+        setLoadingMessage(null);
+        if (!res.ok) {
+          showSnackbar(res.error || 'Gagal mengajukan pinjaman.');
+          return;
+        }
+        await hydrateFromSupabase(currentUserId);
+        handleSwitchTab('pinjaman');
+        setLoanSubTab('menunggu');
+        showSnackbar(
+          targetBook.ownerId
+            ? `Permintaan pinjam "${targetBook.title}" terkirim ke ${targetBook.owner}. Menunggu persetujuan Pustakawan.`
+            : `Pinjaman "${targetBook.title}" siap diambil! Silakan lakukan serah-terima.`
+        );
+      });
+      return;
+    }
 
     runWithLoading('Mengirim permintaan ke Pustakawan & mengunci deposit...', () => {
       const newLoanId = Date.now();
@@ -861,6 +915,11 @@ export default function App() {
       if (photos.pageEdges?.previewUrl) {
         void uploadProofPhotoToSupabase(currentUserId, 'handover', photos.pageEdges.previewUrl);
       }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncBorrowerPickupToSupabase(loanId, photos, target.pickup).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
+      }
       setLoanSubTab('aktif');
       showSnackbar(
         locationProof
@@ -899,6 +958,15 @@ export default function App() {
       }
       if (photos.pageEdges?.previewUrl) {
         void uploadProofPhotoToSupabase(currentUserId, 'handover', photos.pageEdges.previewUrl);
+      }
+
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncBorrowerReturnToSupabase(loanId, photos).then((res) => {
+          void hydrateFromSupabase(currentUserId);
+          if (res.autoSettled) {
+            showSnackbar(`Pengembalian "${target.title}" terverifikasi! Deposit cair 100% ke saldomu.`);
+          }
+        });
       }
 
       // Sync to Pustakawan's Dipinjam tab so host can inspect & release escrow
@@ -1015,6 +1083,11 @@ export default function App() {
           )
         );
       }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncHostApproveToSupabase(req.linkedLoanId ?? req.id, photos).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
+      }
       setHostSubTab('dipinjam');
       showSnackbar(
         `Disetujui! Kode ${finalCode} & 2 foto kondisi awal terkunci — ${req.borrower} kini bisa serah-terima ambil.`
@@ -1086,6 +1159,11 @@ export default function App() {
           },
           ...prev,
         ]);
+      }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncHostRejectToSupabase(req.linkedLoanId ?? req.id).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
       }
       showSnackbar(
         `Permintaan ${req.borrower} ditolak (${reason}). Escrow ${formatRupiah(req.deposit)} dicairkan kembali.`
@@ -1161,6 +1239,16 @@ export default function App() {
       }
       if (newLedgerEntries.length > 0) {
         setLedger((prev) => [...newLedgerEntries, ...prev]);
+      }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncHostCompleteReturnToSupabase(
+          item.linkedLoanId ?? item.id,
+          latePenaltyTotal,
+          0,
+          null
+        ).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
       }
 
       showSnackbar(
@@ -1273,6 +1361,16 @@ export default function App() {
       }
       if (newLedgerEntries.length > 0) {
         setLedger((prev) => [...newLedgerEntries, ...prev]);
+      }
+      if (isSupabaseConfigured() && currentUserId) {
+        void syncHostCompleteReturnToSupabase(
+          item.linkedLoanId ?? item.id,
+          latePenaltyTotal,
+          0,
+          null
+        ).then(() => {
+          void hydrateFromSupabase(currentUserId);
+        });
       }
 
       showSnackbar(
@@ -1524,7 +1622,11 @@ export default function App() {
         coverAccent: palette.accent,
       };
       setBooks((prev) => [createdBook, ...prev]);
-      void syncBookInsertToSupabase(currentUserId, createdBook);
+      void syncBookInsertToSupabase(currentUserId, createdBook).then(() => {
+        if (currentUserId && isSupabaseConfigured()) {
+          void hydrateFromSupabase(currentUserId);
+        }
+      });
 
       if (targetFulfillId !== null) {
         setCommunityPosts((prev) =>
@@ -1623,7 +1725,11 @@ export default function App() {
         coverAccent: palette.accent,
       };
       setBooks((prev) => [firstBook, ...prev]);
-      void syncBookInsertToSupabase(currentUserId, firstBook);
+      void syncBookInsertToSupabase(currentUserId, firstBook).then(() => {
+        if (currentUserId && isSupabaseConfigured()) {
+          void hydrateFromSupabase(currentUserId);
+        }
+      });
 
       const nextProfile: UserProfile = {
         ...profile,

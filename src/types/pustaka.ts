@@ -25,6 +25,7 @@ export type BookCategory =
 
 export interface Book {
   id: number;
+  ownerId?: string | null;
   ownerBookId: number | null;
   available: boolean;
   title: string;
