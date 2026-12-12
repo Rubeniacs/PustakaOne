@@ -691,7 +691,8 @@ export default function App() {
     const eligibility = checkBookBorrowEligibility(
       targetBook,
       reputation,
-      profile.fullName
+      profile.fullName,
+      currentUserId
     );
     if (!eligibility.allowed) {
       showSnackbar(
@@ -703,29 +704,37 @@ export default function App() {
 
     if (isSupabaseConfigured() && currentUserId) {
       const handoverCode = `PST-${Math.floor(1000 + Math.random() * 9000)}`;
-      setLoadingMessage('Mengirim permintaan ke Pustakawan & mengunci deposit...');
-      void syncBorrowRequestToSupabase({
-        bookId: targetBook.id,
-        pickup: handover.location,
-        handoverMode: handover.mode,
-        timeSlot: handover.timeSlot,
-        handoverCode,
-        dueDateLabel: `${targetBook.duration} hari baca`,
-      }).then(async (res) => {
-        setLoadingMessage(null);
-        if (!res.ok) {
-          showSnackbar(res.error || 'Gagal mengajukan pinjaman.');
-          return;
-        }
-        await hydrateFromSupabase(currentUserId);
-        handleSwitchTab('pinjaman');
-        setLoanSubTab('menunggu');
-        showSnackbar(
-          targetBook.ownerId
-            ? `Permintaan pinjam "${targetBook.title}" terkirim ke ${targetBook.owner}. Menunggu persetujuan Pustakawan.`
-            : `Pinjaman "${targetBook.title}" siap diambil! Silakan lakukan serah-terima.`
-        );
+      setLoadingModal({
+        message: 'Mengirim permintaan ke Pustakawan & mengunci deposit...',
       });
+      void (async () => {
+        try {
+          const res = await syncBorrowRequestToSupabase({
+            bookId: targetBook.id,
+            pickup: handover.location,
+            handoverMode: handover.mode,
+            timeSlot: handover.timeSlot,
+            handoverCode,
+            dueDateLabel: `${targetBook.duration} hari baca`,
+          });
+          if (!res.ok) {
+            showSnackbar(res.error || 'Gagal mengajukan pinjaman.');
+            return;
+          }
+          await hydrateFromSupabase(currentUserId);
+          handleSwitchTab('pinjaman');
+          setLoanSubTab('menunggu');
+          showSnackbar(
+            targetBook.ownerId
+              ? `Permintaan pinjam "${targetBook.title}" terkirim ke ${targetBook.owner}. Menunggu persetujuan Pustakawan.`
+              : `Pinjaman "${targetBook.title}" siap diambil! Silakan lakukan serah-terima.`
+          );
+        } catch {
+          showSnackbar('Terjadi kesalahan jaringan saat mengajukan pinjaman. Coba lagi.');
+        } finally {
+          setLoadingModal(null);
+        }
+      })();
       return;
     }
 
@@ -2428,6 +2437,7 @@ export default function App() {
             balance={balance}
             reputation={reputation}
             currentUserName={profile.fullName}
+            currentUserId={currentUserId}
             onClose={() => setDetailBookId(null)}
             onStartShortfallTopup={handleStartShortfallTopup}
             onSubmitBorrow={handleSubmitBorrow}

@@ -121,17 +121,23 @@ export interface BorrowEligibility {
 }
 
 export function checkBookBorrowEligibility(
-  book: Pick<Book, 'deposit' | 'title'> & { owner?: string },
+  book: Pick<Book, 'deposit' | 'title'> & { owner?: string; ownerId?: string | null },
   reputation: ReputationSummary,
-  currentUserName?: string
+  currentUserName?: string,
+  currentUserId?: string | null
 ): BorrowEligibility {
   const bookTier = getBookAccessTier(book.deposit);
 
-  if (
-    currentUserName &&
-    book.owner &&
-    currentUserName.trim().toLowerCase() === book.owner.trim().toLowerCase()
-  ) {
+  const isSameOwner =
+    book.ownerId && currentUserId
+      ? book.ownerId === currentUserId
+      : Boolean(
+          currentUserName &&
+            book.owner &&
+            currentUserName.trim().toLowerCase() === book.owner.trim().toLowerCase()
+        );
+
+  if (isSameOwner) {
     return {
       allowed: false,
       bookTier,

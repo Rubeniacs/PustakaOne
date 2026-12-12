@@ -136,8 +136,20 @@ export async function signInWithCampusEmail(
   const cleanEmail = email.trim().toLowerCase();
 
   if (isSupabaseConfigured() && supabase) {
+    let authEmail = cleanEmail;
+    try {
+      const { data: resolved } = await supabase.rpc('resolve_login_email', {
+        p_email: cleanEmail,
+      });
+      if (typeof resolved === 'string' && resolved.includes('@')) {
+        authEmail = resolved;
+      }
+    } catch {
+      // Fallback to raw email
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
+      email: authEmail,
       password,
     });
 

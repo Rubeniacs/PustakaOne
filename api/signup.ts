@@ -38,48 +38,84 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-async function trySendOtpEmailViaResend(params: {
+function buildOtpHtmlEmail(params: {
+  fullName: string;
+  campusEmail: string;
+  code: string;
+}): string {
+  return `
+    <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e5e0;border-radius:16px;background:#faf9f6">
+      <h2 style="margin:0 0 8px;color:#143D2F">Verifikasi Akun PustakaOne</h2>
+      <p style="color:#444;font-size:14px">Halo <strong>${params.fullName}</strong>,</p>
+      <p style="color:#444;font-size:14px">Gunakan kode 6 digit berikut untuk memverifikasi akun kampus <strong>${params.campusEmail}</strong>:</p>
+      <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#143D2F;background:#e6f2ec;padding:16px;text-align:center;border-radius:12px;margin:16px 0">${params.code}</div>
+      <p style="color:#666;font-size:12px">Kode berlaku selama 10 menit. Jangan bagikan kode ini ke siapa pun.</p>
+    </div>
+  `;
+}
+
+async function trySendOtpEmail(params: {
   recipients: string[];
   code: string;
   fullName: string;
   campusEmail: string;
 }): Promise<{ sent: boolean; sentTo?: string }> {
-  const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  if (!apiKey) return { sent: false };
+  const html = buildOtpHtmlEmail(params);
+  const subject = `Kode OTP PustakaOne: ${params.code}`;
 
-  const fromAddress =
-    (process.env.OTP_FROM_EMAIL || '').trim() || 'PustakaOne <onboarding@resend.dev>';
-
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromAddress,
-        to: params.recipients,
-        subject: `Kode OTP PustakaOne: ${params.code}`,
-        html: `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e5e0;border-radius:16px;background:#faf9f6">
-            <h2 style="margin:0 0 8px;color:#143D2F">Verifikasi Akun PustakaOne</h2>
-            <p style="color:#444;font-size:14px">Halo <strong>${params.fullName}</strong>,</p>
-            <p style="color:#444;font-size:14px">Gunakan kode 6 digit berikut untuk memverifikasi akun kampus <strong>${params.campusEmail}</strong>:</p>
-            <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#143D2F;background:#e6f2ec;padding:16px;text-align:center;border-radius:12px;margin:16px 0">${params.code}</div>
-            <p style="color:#666;font-size:12px">Kode berlaku selama 10 menit. Jangan bagikan kode ini ke siapa pun.</p>
-          </div>
-        `,
-      }),
-    });
-
-    if (res.ok) {
-      return { sent: true, sentTo: params.recipients.join(', ') };
+  // 1. Brevo HTTP API (free 300 emails/day to any recipient without custom domain)
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const senderEmail = (process.env.OTP_FROM_EMAIL || '').trim();
+  if (brevoKey && senderEmail) {
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'PustakaOne Unsri', email: senderEmail },
+          to: params.recipients.map((email) => ({ email })),
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (res.ok) {
+        return { sent: true, sentTo: params.recipients.join(', ') };
+      }
+    } catch {
+      // Fallback below
     }
-    return { sent: false };
-  } catch {
-    return { sent: false };
   }
+
+  // 2. Resend HTTP API
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    const fromAddress = senderEmail || 'PustakaOne <onboarding@resend.dev>';
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: params.recipients,
+          subject,
+          html,
+        }),
+      });
+      if (res.ok) {
+        return { sent: true, sentTo: params.recipients.join(', ') };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return { sent: false };
 }
 
 export default async function handler(req: any, res: any) {
@@ -178,7 +214,7 @@ export default async function handler(req: any, res: any) {
   const recipients = Array.from(
     new Set([personalEmail, campusEmail].filter((e) => e && e.includes('@')))
   );
-  const emailResult = await trySendOtpEmailViaResend({
+  const emailResult = await trySendOtpEmail({
     recipients,
     code,
     fullName,

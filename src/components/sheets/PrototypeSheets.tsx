@@ -86,6 +86,7 @@ interface BookDetailSheetProps {
   balance: number;
   reputation: ReputationSummary;
   currentUserName?: string;
+  currentUserId?: string | null;
   onClose: () => void;
   onStartShortfallTopup: (bookId: number, shortfall: number) => void;
   onSubmitBorrow: (bookId: number, handover: HandoverSelection) => void;
@@ -98,6 +99,7 @@ export function BookDetailSheet({
   balance,
   reputation,
   currentUserName,
+  currentUserId,
   onClose,
   onStartShortfallTopup,
   onSubmitBorrow,
@@ -164,7 +166,7 @@ export function BookDetailSheet({
   const shortfall = activeBook ? calculateShortfall(balance, activeBook.deposit) : 0;
   const isShort = shortfall > 0;
   const eligibility = activeBook
-    ? checkBookBorrowEligibility(activeBook, reputation, currentUserName)
+    ? checkBookBorrowEligibility(activeBook, reputation, currentUserName, currentUserId)
     : null;
 
   return (
