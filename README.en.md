@@ -8,7 +8,9 @@ Borrowing is free. To protect book owners (Hosts / *Pustakawan*), borrowers lock
 
 Built with React, TypeScript, Tailwind CSS, and Capacitor 7, the same codebase runs on the web and builds into a native Android app (`.apk` / `.aab`).
 
-## Download Android APK
+## Live Demo & Download
+
+- **Live Web App (Multi-User Supabase):** [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app)
 
 [![Download Android APK](https://img.shields.io/badge/Download-PustakaOne_Android_APK-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
 [![GitHub Release](https://img.shields.io/github/v/release/Rubeniacs/PustakaOne?style=for-the-badge&label=Latest%20Release)](https://github.com/Rubeniacs/PustakaOne/releases/latest)
@@ -102,6 +104,8 @@ Students sign up with their campus email (`@student.unsri.ac.id` or `@unsri.ac.i
 
 ```text
 ├── android/                     # Android Studio project (Capacitor 7 + ML Kit plugin)
+├── api/
+│   └── signup.ts                # Vercel Serverless Function for campus account signup into Supabase Auth
 ├── public/                      # Static assets (favicon.svg)
 ├── server/
 │   └── qrisServer.ts            # Express server for QRIS gateway & webhooks
@@ -114,17 +118,46 @@ Students sign up with their campus email (`@student.unsri.ac.id` or `@unsri.ac.i
 │   ├── data/                    # Starter catalog, philosophers dataset, and data tests
 │   ├── services/
 │   │   ├── native/              # Capacitor wrappers (camera, ML Kit, barcode, GPS, FCM, deep links)
-│   │   ├── authService.ts       # Supabase auth and local session cache
-│   │   ├── dataService.ts       # PostgreSQL and Storage sync
+│   │   ├── authService.ts       # Supabase auth (with /api/signup) and local session cache
+│   │   ├── dataService.ts       # PostgreSQL sync, escrow RPCs, Storage, and Supabase Realtime
 │   │   └── qrisService.ts       # QRIS orders, QR rendering, and status polling
 │   ├── types/                   # Core TypeScript types (pustaka.ts)
 │   └── utils/                   # Escrow, reputation, GPS, vision checks, curation, and unit tests
 ├── supabase/
-│   ├── migrations/              # PostgreSQL tables, RLS, triggers, and RPCs
+│   ├── migrations/
+│   │   ├── 001_pustakaone_schema.sql      # PostgreSQL tables, RLS, triggers, and private storage bucket
+│   │   └── 002_live_multiuser_rpcs.sql    # Atomic borrow/escrow RPCs and Realtime publication
 │   └── functions/               # Supabase Edge Functions (qris-topup & qris-webhook)
+├── vercel.json                  # Vercel Vite build & SPA rewrite config (excludes /api/*)
+├── .vercelignore                # Excludes android/ and local caches from web deploys
 ├── ANDROID_SETUP.md             # Setup guide for Android Studio, Supabase, QRIS, and FCM
 └── .env.example                 # Example environment variables
 ```
+
+## Live Supabase Integration (Multi-User Real-Time)
+
+The live web deployment at [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app) is connected to a **Supabase** PostgreSQL database (Singapore `sin1`), allowing users on separate phones or browsers to interact in real time.
+
+### What Runs on Supabase
+1. **Schema & Row Level Security (`001_pustakaone_schema.sql`):** defines `profiles`, `wallets`, `wallet_ledger`, `books`, `loans`, `community_posts`, `editorial_reviews`, and the private storage bucket `pustaka-private` with RLS policies.
+2. **Atomic Escrow & Loan RPCs (`002_live_multiuser_rpcs.sql`):** balance updates and two-way borrow/return transitions execute atomically in PostgreSQL:
+   - `topup_wallet_balance`: credits active balance and appends a ledger entry.
+   - `submit_borrow_request`: blocks self-borrowing, locks deposit in escrow, marks the book unavailable, and routes the request to the book owner.
+   - `host_approve_borrow_request` & `host_reject_borrow_request`: lets the host approve (unlocking pickup) or reject (immediately refunding the borrower).
+   - `borrower_confirm_pickup` & `borrower_submit_return`: records 2-photo handover proofs for pickup and return submission.
+   - `host_complete_return`: completes physical inspection, releases deposit back to the borrower, and credits the 80% late fee split to the host if overdue.
+3. **Real-Time Multi-Device Sync (`src/services/dataService.ts`):** `subscribeToLiveSupabaseChanges` listens to Supabase Realtime changes on `books`, `loans`, `community_posts`, `editorial_reviews`, and `wallets`, so requests, approvals, and new listings show up on other devices automatically.
+4. **Campus Account Signup (`api/signup.ts` & `src/services/authService.ts`):** `@student.unsri.ac.id` / `@unsri.ac.id` signups are handled via a Vercel Serverless Function using `SUPABASE_SERVICE_ROLE_KEY`, creating confirmed Supabase Auth accounts without hitting free-tier SMTP rate limits and initializing starter community wallet balances.
+
+### Testing Live Across Two Phones
+1. **Phone 1 (Host):** open [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app), sign up with an `@student.unsri.ac.id` email, switch to `Pustakawan`, and list a book.
+2. **Phone 2 (Borrower):** sign up with a second campus email, find Phone 1's book in `Beranda`, and submit a borrow request.
+3. **Phone 1** receives the request in `Pustakawan` > `Permintaan` automatically; once approved, **Phone 2** completes pickup and submits return with 2 photos, and **Phone 1** inspects and releases escrow back to **Phone 2**.
+
+### Supabase Environment Variables (Vercel & Local)
+To run against your own Supabase project, set these variables in Vercel (or `.env.local` locally):
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (client-side).
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (server-side only for `api/signup.ts`).
 
 ## Running & Building Locally (After Downloading ZIP / Cloning)
 

@@ -8,7 +8,9 @@ Biaya peminjamannya gratis. Sebagai jaminan keamanan bagi pemilik buku (Pustakaw
 
 Aplikasi ini dibangun memakai React, TypeScript, Tailwind CSS, dan Capacitor 7, sehingga bisa dijalankan di web maupun dibangun langsung menjadi aplikasi Android (`.apk` / `.aab`).
 
-## Download Android (APK)
+## Coba Langsung & Download
+
+- **Web App Live (Multi-User Supabase):** [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app)
 
 [![Download Android APK](https://img.shields.io/badge/Download-PustakaOne_Android_APK-2E7D32?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Rubeniacs/PustakaOne/releases/latest/download/PustakaOne-android.apk)
 [![GitHub Release](https://img.shields.io/github/v/release/Rubeniacs/PustakaOne?style=for-the-badge&label=Rilis%20Terbaru)](https://github.com/Rubeniacs/PustakaOne/releases/latest)
@@ -102,6 +104,8 @@ Mahasiswa mendaftar memakai email kampus (`@student.unsri.ac.id` atau `@unsri.ac
 
 ```text
 ├── android/                     # Proyek Android Studio (Capacitor 7 + plugin ML Kit)
+├── api/
+│   └── signup.ts                # Vercel Serverless Function pendaftaran akun kampus ke Supabase Auth
 ├── public/                      # Aset statis (favicon.svg)
 ├── server/
 │   └── qrisServer.ts            # Server Express untuk gateway QRIS & webhook
@@ -114,17 +118,46 @@ Mahasiswa mendaftar memakai email kampus (`@student.unsri.ac.id` atau `@unsri.ac
 │   ├── data/                    # Data katalog awal, daftar filsuf, dan test data
 │   ├── services/
 │   │   ├── native/              # Wrapper plugin Capacitor (kamera, ML Kit, barcode, GPS, FCM, deep link)
-│   │   ├── authService.ts       # Autentikasi Supabase dan cache sesi lokal
-│   │   ├── dataService.ts       # Sinkronisasi data PostgreSQL dan Storage
+│   │   ├── authService.ts       # Autentikasi Supabase (termasuk /api/signup) dan cache sesi lokal
+│   │   ├── dataService.ts       # Sinkronisasi PostgreSQL, RPC escrow, Storage, dan Supabase Realtime
 │   │   └── qrisService.ts       # Order QRIS, generator QR, dan cek status bayar
 │   ├── types/                   # Tipe TypeScript utama (pustaka.ts)
 │   └── utils/                   # Logika escrow, reputasi, jarak GPS, cek kamera, kurasi, dan unit test
 ├── supabase/
-│   ├── migrations/              # Skema tabel PostgreSQL, RLS, trigger, dan RPC
+│   ├── migrations/
+│   │   ├── 001_pustakaone_schema.sql      # Skema tabel PostgreSQL, RLS, trigger, dan bucket storage
+│   │   └── 002_live_multiuser_rpcs.sql    # RPC transaksi pinjam/escrow atomik dan publikasi Realtime
 │   └── functions/               # Supabase Edge Functions (qris-topup & qris-webhook)
+├── vercel.json                  # Konfigurasi build Vite & SPA rewrite Vercel (mengecualikan /api/*)
+├── .vercelignore                # Pengecualian folder android/ dan cache lokal saat deploy web
 ├── ANDROID_SETUP.md             # Panduan setup Android Studio, Supabase, QRIS, dan FCM
 └── .env.example                 # Contoh konfigurasi environment variable
 ```
+
+## Integrasi Supabase Live (Multi-User Real-Time)
+
+Versi web di [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app) sudah terhubung langsung ke database PostgreSQL **Supabase** (region Singapura `sin1`), sehingga pengguna di dua HP atau browser berbeda bisa saling berinteraksi secara nyata.
+
+### Yang Berjalan di Backend Supabase
+1. **Skema & Keamanan Data (`001_pustakaone_schema.sql`):** menyimpan tabel `profiles`, `wallets`, `wallet_ledger`, `books`, `loans`, `community_posts`, `editorial_reviews`, serta private storage bucket `pustaka-private` lengkap dengan Row Level Security (RLS).
+2. **Transaksi Escrow Atomik (`002_live_multiuser_rpcs.sql`):** semua perubahan saldo dan status peminjaman dijalankan di server PostgreSQL lewat fungsi RPC:
+   - `topup_wallet_balance`: menambah saldo aktif dan mencatat mutasi top-up QRIS.
+   - `submit_borrow_request`: menolak peminjaman buku milik sendiri, mengunci deposit dari saldo peminjam, menandai buku sedang dipinjam, dan mengirim permintaan ke akun Pustakawan.
+   - `host_approve_borrow_request` & `host_reject_borrow_request`: Pustakawan menyetujui permintaan (membuka serah-terima ambil) atau menolak (langsung mengembalikan deposit ke peminjam).
+   - `borrower_confirm_pickup` & `borrower_submit_return`: peminjam mengonfirmasi pengambilan dengan 2 foto awal, lalu mengajukan pengembalian dengan 2 foto kondisi kembali.
+   - `host_complete_return`: Pustakawan menyelesaikan pengecekan fisik dan mencairkan deposit ke peminjam (serta menyalurkan kompensasi denda 80% jika terlambat).
+3. **Sinkronisasi Real-Time (`src/services/dataService.ts`):** `subscribeToLiveSupabaseChanges` mendengarkan perubahan pada tabel `books`, `loans`, `community_posts`, `editorial_reviews`, dan `wallets` lewat Supabase Realtime. Permintaan pinjam, persetujuan, atau buku baru dari satu HP otomatis tampil di HP lain tanpa perlu refresh manual.
+4. **Pendaftaran Akun Kampus (`api/signup.ts` & `src/services/authService.ts`):** pendaftaran email `@student.unsri.ac.id` / `@unsri.ac.id` diproses lewat Vercel Serverless Function memakai `SUPABASE_SERVICE_ROLE_KEY` agar akun langsung terkonfirmasi di Supabase Auth (tidak terkendala batas kirim email SMTP gratis), sekaligus membuat profil dan saldo awal komunitas.
+
+### Cara Coba Interaksi Live Antar 2 HP
+1. **HP 1 (Pustakawan):** buka [https://pustakaone-bay.vercel.app](https://pustakaone-bay.vercel.app), daftar akun dengan email `@student.unsri.ac.id`, pindah ke peran `Pustakawan`, lalu daftarkan 1 buku pribadi.
+2. **HP 2 (Peminjam):** daftar akun kedua, cari buku milik HP 1 di `Beranda`, lalu ajukan pinjaman.
+3. **HP 1** otomatis menerima kartu di `Pustakawan` > `Permintaan` untuk disetujui; setelah disetujui, **HP 2** bisa serah-terima ambil dan mengajukan pengembalian; lalu **HP 1** mengecek 2 foto dan mencairkan escrow kembali ke saldo **HP 2**.
+
+### Variabel Lingkungan Supabase (Vercel & Lokal)
+Untuk menjalankan koneksi Supabase di proyek sendiri, pasang variabel berikut di Vercel (atau `.env.local` untuk lokal):
+- `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (dipakai client frontend).
+- `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` (khusus server `api/signup.ts`, jangan diekspos ke client).
 
 ## Menjalankan & Build Lokal (Setelah Download ZIP / Clone)
 
