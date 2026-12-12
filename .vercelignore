@@ -1,0 +1,14 @@
+# Exclude native Android project, local build caches, and non-web files from Vercel uploads
+android/
+.aistudio/
+.idea/
+screenshots_for_flutter/
+server/
+supabase/
+*.apk
+*.aab
+*.keystore
+*.jks
+FLUTTER_AND_BACKEND_PROMPTS.md
+metadata.json
+ANDROID_SETUP.md

@@ -4,6 +4,7 @@ build/
 dist/
 coverage/
 *.tsbuildinfo
+.vercel/
 
 # Environment & Secrets
 .env
